@@ -201,7 +201,7 @@ hace falta. El cableado y sus pines son los de [Integración física en la carca
 | Pulsador de 6 × 6 mm | 4 | 1 | — | Entre su GPIO y GND (IO16 en la de un botón) |
 | LED | 1, de 3 mm | 1, de 5 mm | 1, de 5 mm | Al TXD del conector UART (GPIO43) |
 | Resistencia de ~1 kΩ | 1 | 1 | 1 | En serie con el LED |
-| Imanes | 12 | 8 | 8, de 8 × 1,5 mm | El cierre, sin tornillos |
+| Imanes | 12 | 8, de 5 × 1 mm | 8, de 8 × 1,5 mm | El cierre, sin tornillos |
 | Piezas impresas | Frontal, cuerpo, tapa trasera, 4 teclas, soporte de pulsadores y 4 patas | Frontal, cuerpo, botón, soporte del pulsador y 4 patas | Frontal, cuerpo y 4 patas | Ver abajo |
 | Cable fino y flexible | — | — | — | Para teclas y LED; el GND, del conector I2C o del UART |
 
