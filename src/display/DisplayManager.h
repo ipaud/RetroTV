@@ -7,6 +7,9 @@
 
 #include "config.h"
 #include "display/BlockClip.h"
+#if PAUTV_PANEL_40
+#include "display/Panel40.h"
+#endif
 
 // One decoded piece of a video frame, big-endian RGB565, ready to be copied to the panel.
 struct VideoBlock {
@@ -20,7 +23,7 @@ struct VideoBlock {
 };
 
 // Owns the panel. A single DisplayTask is the only code that ever calls Arduino_GFX:
-// it initialises the ILI9341, draws queued video blocks as they arrive and calls the
+// it initialises the panel, draws queued video blocks as they arrive and calls the
 // registered RenderFn every tick for everything else (UI, OSD, static, test card).
 // Other tasks never draw; they publish state or hand over video blocks.
 class DisplayManager {
@@ -39,7 +42,7 @@ class DisplayManager {
   void setBrightness(uint8_t percent);
   uint8_t brightness() const { return brightnessPct_; }
 
-  // Standby: DisplayTask turns the backlight off, puts the ILI9341 to sleep and stops. Waits up
+  // Standby: DisplayTask turns the backlight off, puts the panel to sleep and stops. Waits up
   // to 300 ms for it. Waking is a new boot.
   void sleep();
 
@@ -66,7 +69,11 @@ class DisplayManager {
   void drawBlock(VideoBlock* block);
 
   Arduino_ESP32SPI bus_;
+#if PAUTV_PANEL_40
+  Panel40 gfx_;
+#else
   Arduino_ILI9341 gfx_;
+#endif
   RenderFn render_ = nullptr;
   void* ctx_ = nullptr;
   TaskHandle_t task_ = nullptr;

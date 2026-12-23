@@ -70,6 +70,25 @@ La copia revisada corresponde a su último commit, del 2026-08-10. Los pines del
    y `scan()` tarda más de 100 ms, lo cual es incompatible con un bucle que no bloquea. Se sustituye por una lectura en
    ráfaga de 5 bytes desde 0x02 (fase 3).
 
+## RetroTV MAX: placa de 4.0" (FNK0104S)
+
+Mismos pines, códec ES8311, amplificador, táctil FT6336U (0x38), PSRAM y flash que la de 2.8" (especificación LCDWIKI
+ES3C40P V1.0 y `Libraries/FNK0104S`). Cambia el panel: **ST7796, 320x480 IPS**, a 80 MHz en el ajuste de Freenove. No sirve
+la placa parecida de 4.0" **TN** (FNK0103S): lleva un ESP32 clásico, sin códec ni micrófono y con otros pines.
+
+El firmware (`PAUTV_PANEL_40`, entorno `voice_1btn_max`) sigue dibujando en 320x240 y `display/Panel40.h` lo escala a
+426x320 (x4/3), centrado; las columnas de los lados quedan en negro detrás del marco. **REQUIRES HARDWARE TEST:**
+orientación, colores, SPI a 80 MHz, fluidez del vídeo y táctil. En la placa de 2.8" la imagen salía mal a 80 MHz; si
+aquí pasa lo mismo, se baja `PAUTV_SPI_HZ` a 40 MHz, y entonces enviar un fotograma entero cuesta unos 55 ms, por
+encima de los 50 ms que dura a 20 fps.
+
+**Carcasa:** la tele90 v10 de un botón a escala ×1,29, 119,2 × 109,6 × 76 mm sin las patas. La ventana es 4:3
+(74,2 × 55,7 mm) y tapa 4,6 mm de panel a cada lado, porque el panel es 3:2. Paredes, holguras, altavoz, LiPo, LED de
+5 mm, pulsador e imanes conservan su tamaño. Los dos cascos no caben juntos en una cama de 220 × 220 mm. Según el
+laminador, en PETG: frontal y piezas pequeñas, unas 3 h 25 min y 57 g; cuerpo, unas 7 h 45 min y 118 g. **Diseñada con
+las cotas de la ficha, sin imprimir:** la ficha da dos grosores de placa (11,45 mm en el plano y 10,8 en la tabla), así
+que hay que medir la placa antes de imprimir el frontal. Archivos fuera del repo, como los de las otras.
+
 ## Variante A o B: cómo saberlo
 
 La serigrafía "Capacitive Touch" aparece en las fotos de las dos variantes, porque la PCB es la misma. Las diferencias físicas son:
@@ -192,18 +211,19 @@ hace falta. El cableado y sus pines son los de [Integración física en la carca
 
 ### Lista de materiales
 
-| Pieza | tele90 v9 | tele90 v10 con un botón | tele90 v10 sin botones | Notas |
-|---|---|---|---|---|
-| Freenove ESP32-S3 Display 2.8″, FNK0104A o FNK0104B | 1 | 1 | 1 | [Variante A o B](#variante-a-o-b-cómo-saberlo) |
-| microSD | 1 | 1 | 1 | FAT32 con esquema MBR |
-| Altavoz de 40 × 28 mm | 1 | 1 | 1 | Al conector de altavoz de la placa (JST de 1,25 mm, 2 pines) |
-| LiPo de una celda, YUNIQUE 103665 (3,7 V, 3000 mAh anunciados, JST 1,25) | 1 | 1 | 1 | Comprueba la [polaridad](#batería) antes de conectarla |
-| Pulsador de 6 × 6 mm | 4 | 1 | — | Entre su GPIO y GND (IO16 en la de un botón) |
-| LED | 1, de 3 mm | 1, de 5 mm | 1, de 5 mm | Al TXD del conector UART (GPIO43) |
-| Resistencia de ~1 kΩ | 1 | 1 | 1 | En serie con el LED |
-| Imanes | 12 | 8, de 5 × 1 mm | 8, de 5 × 1 mm | El cierre, sin tornillos |
-| Piezas impresas | Frontal, cuerpo, tapa trasera, 4 teclas, soporte de pulsadores y 4 patas | Frontal, cuerpo, botón, soporte del pulsador y 4 patas | Frontal, cuerpo y 4 patas | Ver abajo |
-| Cable fino y flexible | — | — | — | Para teclas y LED; el GND, del conector I2C o del UART |
+| Pieza | tele90 v9 | tele90 v10 con un botón | tele90 v10 sin botones | RetroTV MAX | Notas |
+|---|---|---|---|---|---|
+| Freenove ESP32-S3 Display 2.8″, FNK0104A o FNK0104B | 1 | 1 | 1 | — | [Variante A o B](#variante-a-o-b-cómo-saberlo) |
+| Freenove ESP32-S3 Display 4.0″ IPS, FNK0104S | — | — | — | 1 | [No sirve la TN](#retrotv-max-placa-de-40-fnk0104s) |
+| microSD | 1 | 1 | 1 | 1 | FAT32 con esquema MBR |
+| Altavoz de 40 × 28 mm | 1 | 1 | 1 | 1 | Al conector de altavoz de la placa (JST de 1,25 mm, 2 pines) |
+| LiPo de una celda, YUNIQUE 103665 (3,7 V, 3000 mAh anunciados, JST 1,25) | 1 | 1 | 1 | 1 | Comprueba la [polaridad](#batería) antes de conectarla |
+| Pulsador de 6 × 6 mm | 4 | 1 | — | 1 | Entre su GPIO y GND (IO16 en la de un botón) |
+| LED | 1, de 3 mm | 1, de 5 mm | 1, de 5 mm | 1, de 5 mm | Al TXD del conector UART (GPIO43) |
+| Resistencia de ~1 kΩ | 1 | 1 | 1 | 1 | En serie con el LED |
+| Imanes | 12 | 8, de 5 × 1 mm | 8, de 5 × 1 mm | 8, de 5 × 1 mm | El cierre, sin tornillos |
+| Piezas impresas | Frontal, cuerpo, tapa trasera, 4 teclas, soporte de pulsadores y 4 patas | Frontal, cuerpo, botón, soporte del pulsador y 4 patas | Frontal, cuerpo y 4 patas | Frontal, cuerpo, botón, soporte del pulsador y 4 patas | Ver abajo |
+| Cable fino y flexible | — | — | — | — | Para teclas y LED; el GND, del conector I2C o del UART |
 
 ### Impresión
 
@@ -218,7 +238,7 @@ hace falta. El cableado y sus pines son los de [Integración física en la carca
 1. **Prueba la placa suelta**, con el altavoz conectado: la primera prueba del [README](../README.md#primera-prueba-el-clip-de-demostración)
    (clip de demostración, imagen, sonido y microSD).
 2. **Graba el firmware de tu variante:** `voice_nokeys` (o `voice_nokeys_ww`) en la v10 sin botones; `voice_1btn` en la
-   de un botón; `pautv` o `voice` en la v9 ([variantes](../README.md#variantes-qué-montar-y-qué-firmware)).
+   de un botón; `voice_1btn_max` en la RetroTV MAX; `pautv` o `voice` en la v9 ([variantes](../README.md#variantes-qué-montar-y-qué-firmware)).
 3. **Cablea el LED** con la resistencia en serie: el ánodo hacia la resistencia y el TXD, el cátodo a GND del mismo
    conector; RXD y 5V, aislados. Con la tele encendida, el LED queda fijo y se apaga un instante con cada orden.
 4. **En la v9, cablea las cuatro teclas** y comprueba cada una en el registro serie (`[INPUT] CH_PREV`, `CH_NEXT`,

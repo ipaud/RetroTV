@@ -14,9 +14,23 @@ constexpr const char* PAUTV_VERSION = "0.2.0-alpha2";
 // --- Display --------------------------------------------------------------------------------
 constexpr uint8_t PAUTV_ROTATION = 1;  // landscape: 1 or 3 (3 = upside down)
 static_assert(PAUTV_ROTATION == 1 || PAUTV_ROTATION == 3, "RETROTV is landscape only");
-constexpr int32_t PAUTV_SPI_HZ = 40000000;  // Freenove value; 80 MHz is a hardware experiment
-constexpr int SCREEN_W = 320;
+// The board: 0 = FNK0104A/B (2.8", ILI9341 320 x 240), 1 = FNK0104S (4.0", ST7796 480 x 320, the same pins).
+#ifndef PAUTV_PANEL_40
+#define PAUTV_PANEL_40 0
+#endif
+constexpr int SCREEN_W = 320;  // what the TV draws on. The 4 inch panel shows it at 4/3 (display/Panel40.h)
 constexpr int SCREEN_H = 240;
+#if PAUTV_PANEL_40
+constexpr int32_t PAUTV_SPI_HZ = 80000000;  // Freenove's value for this board: 1.8 times the pixels to send
+constexpr int PANEL_W = 480;
+constexpr int PANEL_H = 320;
+constexpr const char* PANEL_NAME = "ST7796";
+#else
+constexpr int32_t PAUTV_SPI_HZ = 40000000;  // Freenove value; 80 MHz is a hardware experiment
+constexpr int PANEL_W = SCREEN_W;
+constexpr int PANEL_H = SCREEN_H;
+constexpr const char* PANEL_NAME = "ILI9341";
+#endif
 
 constexpr uint8_t BRIGHTNESS_DEFAULT_PCT = 80;
 constexpr uint8_t BRIGHTNESS_MIN_PCT = 10;

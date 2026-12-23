@@ -5,6 +5,9 @@
 
 #include "board_config.h"
 #include "config.h"
+#if PAUTV_PANEL_40
+#include "display/Panel40.h"
+#endif
 
 namespace {
 
@@ -15,6 +18,16 @@ constexpr size_t P2 = 7;
 constexpr uint8_t REG_G_MODE = 0xA4;         // 0: CTP_INT low while a finger is down; 1 (default): a pulse per report
 constexpr uint8_t MAX_POINTS = 2;            // FT6336: more means a corrupt frame
 constexpr uint8_t ERRORS_BEFORE_LOG = 10;    // rate-limits the log while the bus misbehaves
+
+// The controller speaks in panel pixels; the TV, in screen pixels.
+TouchPoint toScreen(int rawX, int rawY, TouchAxes axes) {
+  const TouchPoint p = mapTouch(rawX, rawY, axes, PANEL_W, PANEL_H);
+#if PAUTV_PANEL_40
+  return mapTouch(scale43::source(p.x - Panel40::LEFT), scale43::source(p.y), TouchAxes{}, SCREEN_W, SCREEN_H);
+#else
+  return p;
+#endif
+}
 
 }  // namespace
 
@@ -54,8 +67,8 @@ InputEvent TouchManager::poll(uint32_t nowMs) {
   readErrors_ = 0;
 
   down_ = fingers > 0;
-  if (down_) point_ = mapTouch(raw[0], raw[1], axes_, SCREEN_W, SCREEN_H);
-  const TouchPoint second = fingers >= 2 ? mapTouch(raw[2], raw[3], axes_, SCREEN_W, SCREEN_H) : TouchPoint{0, 0};
+  if (down_) point_ = toScreen(raw[0], raw[1], axes_);
+  const TouchPoint second = fingers >= 2 ? toScreen(raw[2], raw[3], axes_) : TouchPoint{0, 0};
   return gestureToEvent(gestures_.update(fingers, point_.x, point_.y, second.x, second.y, nowMs));
 }
 

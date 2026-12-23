@@ -636,6 +636,7 @@ int main() {
   runChannelTests();
   runOverlayTests();
   runBugTests();
+  runScaleTests();
   runOnAirTests();
   runTeletextTests();
   runRemoteTests();

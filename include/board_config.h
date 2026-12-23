@@ -1,6 +1,7 @@
 #pragma once
 
-// Pin map of the Freenove ESP32-S3 Display 2.8" (FNK0104A no touch / FNK0104B touch: same PCB).
+// Pin map of the Freenove ESP32-S3 Display 2.8" (FNK0104A no touch / FNK0104B touch: same PCB). The 4.0" FNK0104S has
+// the same pins, codec and touch controller; only the panel changes (PAUTV_PANEL_40, config.h).
 // Every value was checked against the official repo; the source of each one is in docs/HARDWARE.md.
 // Strapping pins in use: GPIO0 (BOOT), GPIO45 (backlight), GPIO46 (LCD DC).
 

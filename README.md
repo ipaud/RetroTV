@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/ESP32--S3-Freenove%202.8%22-E7352C?logo=espressif&logoColor=white" alt="Placa: Freenove ESP32-S3 Display 2.8 pulgadas">
+  <img src="https://img.shields.io/badge/ESP32--S3-Freenove%202.8%22%20%7C%204.0%22-E7352C?logo=espressif&logoColor=white" alt="Placa: Freenove ESP32-S3 Display de 2.8 o 4.0 pulgadas">
   <img src="https://img.shields.io/badge/PlatformIO-espressif32%406.9.0-F5822A?logo=platformio&logoColor=white" alt="PlatformIO: espressif32 6.9.0">
   <img src="https://img.shields.io/badge/Arduino%20core-2.0.17-00979D?logo=arduino&logoColor=white" alt="Arduino core 2.0.17">
   <a href="https://github.com/ipaud/RetroTV/actions/workflows/ci.yml"><img src="https://github.com/ipaud/RetroTV/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI: estado de los tests y las compilaciones en main"></a>
@@ -46,7 +46,8 @@ de un servidor en casa.
 ### Qué necesitas
 
 - **Placa:** [Freenove ESP32-S3 Display 2.8″](https://github.com/Freenove/Freenove_ESP32_S3_Display), FNK0104A (sin
-  táctil) o FNK0104B (con táctil). Pines comprobados en [la guía de hardware](docs/HARDWARE.md).
+  táctil) o FNK0104B (con táctil). Pines comprobados en [la guía de hardware](docs/HARDWARE.md). Para la
+  [RetroTV MAX](#retrotv-max), la de 4″: FNK0104S.
 - **microSD** en FAT32 con esquema MBR. Las de más de 32 GB vienen en exFAT, que el firmware no lee: hay que
   formatearlas.
 - **Cable USB-C de datos.** La placa usa el USB nativo del ESP32-S3; no hace falta ningún driver.
@@ -136,7 +137,7 @@ Si la subida falla porque no aparece el puerto: mantén BOOT, pulsa RESET, suelt
 
 ## Variantes: qué montar y qué firmware
 
-Todas usan la misma placa. Cambian la carcasa, cómo se maneja y el entorno de PlatformIO que se graba.
+Todas usan la placa de 2,8″, menos la [RetroTV MAX](#retrotv-max), que lleva la de 4″. Cambian la carcasa, cómo se maneja y el entorno de PlatformIO que se graba.
 
 | Montaje | Se maneja con | Firmware (entorno) | Cómo se graba |
 |---|---|---|---|
@@ -144,6 +145,7 @@ Todas usan la misma placa. Cambian la carcasa, cómo se maneja y el entorno de P
 | **tele90 v9**, con cuatro teclas y LED de 3 mm | Teclas, mando web | `pautv`; o `voice` para usar el micrófono | `pio run -e voice -t upload` |
 | **tele90 v10 sin botones**, solo con el LED de 5 mm | Mando web y palmadas | `voice_nokeys` (obligatorio sin teclas: al apagarla nunca queda en un reposo del que solo despierta una tecla) | `pio run -e voice_nokeys -t upload` |
 | **tele90 v10 con un botón** de encendido (a GND en IO16) y el LED de 5 mm | El botón (clic: encender o apagar; mantener 1 s: silencio), mando web y palmadas | `voice_1btn` | `pio run -e voice_1btn -t upload` |
+| **RetroTV MAX**, la v10 de un botón en grande, con la placa de 4″ (**sin probar aún en la placa**) | Lo mismo que la v10 de un botón, y el táctil | `voice_1btn_max` | `pio run -e voice_1btn_max -t upload` |
 | **Voz:** palmadas, STANDBY VOZ, grabadora de mensajes | Tres palmadas, AJUSTES → VOZ | `voice` con teclas, `voice_nokeys` sin ellas | Como arriba ([RETROTV Voice](docs/VOICE.md)) |
 | **«Hola ESP» y «Hey Retro»** (experimental): encender hablando desde STANDBY VOZ | La voz, con la tele apagada | `voice_ww` con teclas, `voice_nokeys_ww` sin ellas, **más** la app de standby de `standby/` | `pio run -e voice_nokeys_ww -t upload` y después `tools/standby_flash.sh` |
 
@@ -165,8 +167,34 @@ Todas usan la misma placa. Cambian la carcasa, cómo se maneja y el entorno de P
   <br><sub>Renders de la tele90 v10 de un botón. Dos piezas que cierran con imanes; dentro van la placa, el altavoz y la batería.</sub>
 </p>
 
-**La carcasa es un diseño propio y sus archivos (STL) no están publicados**, ni los de la v9 ni los de la v10. Una
+**La carcasa es un diseño propio y sus archivos (STL) no están publicados**, ni los de la v9, ni los de la v10, ni los de la MAX. Una
 v10 con cuatro teclas vendrá más adelante. Medidas y piezas: [la guía de hardware](docs/HARDWARE.md#integración-física-en-la-carcasa).
+
+### RetroTV MAX
+
+La misma tele de un botón, un 29 % más grande y con pantalla de 4″.
+
+<p align="center">
+  <img src="docs/img/case-max-compare.jpg" width="99%" alt="Render de las dos teles juntas: a la izquierda la tele90 v10 de 2,8 pulgadas y a la derecha la RetroTV MAX, igual pero más grande">
+  <img src="docs/img/case-max-exploded.jpg" width="99%" alt="Despiece de la RetroTV MAX: el cuerpo, la batería, el altavoz, la placa de 4 pulgadas y el frontal">
+  <br><sub>Renders: arriba, la tele90 v10 y la RetroTV MAX a la misma escala; abajo, el despiece de la MAX.</sub>
+</p>
+
+| | tele90 v10 | RetroTV MAX |
+|---|---|---|
+| Placa | FNK0104A o FNK0104B, 2,8″ | FNK0104S, 4″ IPS con táctil |
+| Imagen visible (4:3) | 57,6 × 43,2 mm | 74,2 × 55,7 mm |
+| Carcasa (ancho × alto × fondo) | 92,5 × 85 × 59 mm | 119,2 × 109,6 × 76 mm |
+| Altavoz, batería, LED, pulsador e imanes | — | Los mismos |
+
+> [!IMPORTANT]
+> **Todavía no se ha montado ninguna.** El firmware compila y su escalado está probado en el ordenador, pero falta probar
+> en la placa la imagen, la fluidez del vídeo y el táctil. La carcasa está diseñada y sin imprimir.
+>
+> Al comprar la placa, comprueba que sea la **ESP32-S3 de 4,0″ IPS (FNK0104S)**. La de 4,0″ TN (FNK0103S) se parece
+> mucho, pero lleva otro chip y no tiene códec de audio ni micrófono: este firmware no funciona en ella.
+
+Medidas, piezas y cómo se adapta la imagen: [la guía de hardware](docs/HARDWARE.md#retrotv-max-placa-de-40-fnk0104s).
 
 ## Qué hace
 
@@ -242,6 +270,7 @@ ajustes, canales por red y directos, lectura y carga de la batería, palmadas, S
 del frontal y, en pruebas, «Hola ESP» y «Hey Retro».
 
 **Pendiente o sin medir:**
+- La [RetroTV MAX](#retrotv-max) entera: placa de 4″, carcasa y firmware `voice_1btn_max`, sin probar en la placa.
 - La Wi-Fi de primer arranque (`RETROTV-XXXX` con QR): compila y su lógica está probada en el ordenador, pero aún no
   se ha probado en la placa con un móvil ([TEST_PLAN](docs/TEST_PLAN.md#primer-arranque-sin-wi-fi)).
 - RetroTV Importar: probada en un Mac con Apple Silicon sobre tarjetas simuladas (imágenes FAT32 y exFAT), la parte

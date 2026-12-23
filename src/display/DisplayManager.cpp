@@ -42,7 +42,7 @@ bool DisplayManager::begin(RenderFn render, void* ctx) {
     PLOG("DISPLAY", "panel init failed");
     return false;
   }
-  PLOG("DISPLAY", "ILI9341 %dx%d rotation %u spi %ld Hz", gfx_.width(), gfx_.height(),
+  PLOG("DISPLAY", "%s %dx%d rotation %u spi %ld Hz", PANEL_NAME, PANEL_W, PANEL_H,
        PAUTV_ROTATION, static_cast<long>(PAUTV_SPI_HZ));
   return true;
 }
