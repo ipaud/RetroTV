@@ -506,6 +506,30 @@ imágenes de disco que hacen de tarjeta (`hdiutil`, FAT32 y exFAT), con la app e
 | T27.10 | Copia descargada | Zip descargado (con la marca de cuarentena), abrir desde la tarjeta | Aviso de Gatekeeper; «Abrir igualmente» en Privacidad y seguridad; luego abre siempre | REQUIRES HARDWARE TEST | Pendiente (`spctl` la rechaza, como a toda app no notarizada) |
 | T27.11 | Mac con Intel | Abrir y convertir en un Mac con Intel | Igual que en Apple Silicon, más lento | REQUIRES HARDWARE TEST | Pendiente (solo Rosetta) |
 
+## RetroTV MAX: la placa de 4 suelta
+
+**REQUIRES HARDWARE TEST**, con la FNK0104S por USB y antes de imprimir la carcasa. Se graba con
+`pio run -e max_test -t upload` (`tools/max_test/`), que usa el código de pantalla y táctil de la tele. No toca la SD.
+
+- **BOOT:** página siguiente. **Mantenerlo 1 s:** cambia entre 80 y 40 MHz y reinicia en la misma página.
+- Las medidas salen también por el puerto serie (`pio device monitor`).
+
+| # | Página | Qué tiene que verse | Resultado |
+|---|---|---|---|
+| T23.1 | 1, forma | La flecha roja hacia arriba y el texto sin espejo. Los cuatro lados del marco blanco. El círculo, redondo. El texto fino se lee. Una franja negra igual a cada lado (27 píxeles, detrás del marco de la carcasa) | |
+| T23.2 | 1, forma | En verde: táctil SI, audio SI, PSRAM 8 MB | |
+| T23.3 | 2, colores | Cada barra del color de su nombre (BLA, AMA, CIA, VER, MAG, ROJ, AZU, NEG) y las cuatro rampas de oscuro a claro | |
+| T23.4 | 3, imagen quieta, a 80 MHz | Dos minutos sin que nada se mueva, brille ni cambie. Dos rayas verticales fijas en las líneas finas son normales: son los bordes de los bloques de vídeo | |
+| T23.5 | 4, vídeo, a 80 MHz | Las barras se mueven sin cortes ni bloques fuera de sitio. Al acabar sale LLEGA A 20 FPS (la peor imagen, por debajo de 50 ms). Apuntar los ms | |
+| T23.6 | 3 y 4, a 40 MHz | Solo si T23.4 falla: que a 40 MHz la imagen quede quieta. Apuntar los ms | |
+| T23.7 | 5, táctil | El punto sale bajo el dedo y los cinco círculos se ponen verdes: LOS CINCO BIEN | |
+| T23.8 | 5, táctil | Unir IO16 con GND con un cable (es el botón de la carcasa): sale BOTON PULSADO. Al soltarlo, el táctil vuelve a responder | |
+| T23.9 | — | Con un calibre: grosor total de la placa con la pantalla (la ficha da 11,45 y 10,8 mm). De esto depende el frontal | |
+| T23.10 | — | Grabar `voice_1btn_max`, con la SD: vídeo a 20 fps con sonido, micrófono, mando web y táctil | |
+
+Si falla T23.1 o T23.3, se corrige la rotación o la inversión del panel. Si falla T23.4 y T23.6 sale bien,
+se baja `PAUTV_SPI_HZ` en `include/config.h`.
+
 ## Prueba de estabilidad (a partir de la fase 7) — REQUIRES HARDWARE TEST
 
 Objetivo: demostrar que el zapping no pierde memoria ni deja tareas colgadas. `PAUTV_DEBUG_STATS 1`.

@@ -25,6 +25,7 @@ Los entornos son los de [`platformio.ini`](../platformio.ini). Qué variante cor
 | `voice_nokeys` | Carcasa sin botones (tele90 v10 sin teclas) | `pio run -e voice_nokeys` | `pio run -e voice_nokeys -t upload` |
 | `voice_1btn` | Como `voice_nokeys`, con un botón de encendido en IO16 | `pio run -e voice_1btn` | `pio run -e voice_1btn -t upload` |
 | `voice_1btn_max` | RetroTV MAX: como `voice_1btn`, en la placa de 4.0" (FNK0104S). Sin probar aún en la placa | `pio run -e voice_1btn_max` | `pio run -e voice_1btn_max -t upload` |
+| `max_test` | Prueba de la placa de la RetroTV MAX, sin la tele: imagen, colores, velocidad y táctil ([T23](TEST_PLAN.md#retrotv-max-la-placa-de-4-suelta)) | `pio run -e max_test` | `pio run -e max_test -t upload` |
 | `voice_ww` | Como `voice`, y STANDBY VOZ pasa a la app de standby (wake word, experimental) | `pio run -e voice_ww` | `pio run -e voice_ww -t upload` |
 | `voice_nokeys_ww` | Como `voice_nokeys`, con la app de standby | `pio run -e voice_nokeys_ww` | `pio run -e voice_nokeys_ww -t upload` |
 | `standby/` (otro proyecto) | La app de standby en `app1`, con «Hola ESP» y, si hay modelo, «Hey Retro» | `pio run -d standby` o `tools/standby_flash.sh --build` | `tools/standby_flash.sh [puerto]` |
