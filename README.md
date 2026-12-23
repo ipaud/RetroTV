@@ -160,7 +160,7 @@ Todas usan la misma placa. Cambian la carcasa, cómo se maneja y el entorno de P
 
 <p align="center">
   <img src="docs/img/case-1btn-front.jpg" width="49%" alt="Render de la tele90 v10 de un botón vista desde la derecha: carcasa naranja, logo RETROTV en la pantalla, LED rojo y botón redondo abajo, y la ranura del USB-C en el lateral">
-  <img src="docs/img/case-1btn-back.jpg" width="49%" alt="Render de la misma tele por detrás: rejillas en el techo y en la trasera, y el hueco para la pegatina">
+  <img src="docs/img/case-1btn-back.jpg" width="49%" alt="Render de la misma tele por detrás: rejillas en el techo y en la trasera, y la pegatina con el QR del mando y el uso del botón">
   <img src="docs/img/case-1btn-exploded.jpg" width="99%" alt="Despiece: el cuerpo, la batería, el altavoz, la placa con la pantalla y el frontal con el LED y el botón">
   <br><sub>Renders de la tele90 v10 de un botón. Dos piezas que cierran con imanes; dentro van la placa, el altavoz y la batería.</sub>
 </p>
