@@ -100,7 +100,7 @@ esos tres valores. No se guardan en NVS porque ninguna pantalla los modifica.
 
 ## Integración física en la carcasa
 
-**Carcasas: tele90 v9** (con teclas) **y v10** (en dos piezas; por ahora, solo sin botones), diseño propio modelado en Blender
+**Carcasas: tele90 v9** (con teclas) **y v10** (en dos piezas; con un botón o sin botones), diseño propio modelado en Blender
 por script. La v9 mide **92,5 × 85 × 59 mm** (ancho × alto × fondo, sin las patas) según su modelo. Los archivos del modelo **no están en este repositorio** y la carcasa no
 se distribuye como imprimible hasta publicar sus STL revisados.
 
@@ -111,9 +111,9 @@ se distribuye como imprimible hasta publicar sus STL revisados.
   en el cuerpo.
 - **Por fuera:** 4 teclas con su símbolo grabado, LED de 3 mm (piloto) y USB-C directo por el lateral derecho.
 - **tele90 v10:** la v9 en dos piezas (frontal y un cuerpo con la trasera cerrada, 8 imanes), mismas medidas.
-  Por ahora solo existe la **variante sin botones**: frontal liso con solo el LED (de 5 mm), que se maneja con el
-  mando web y las palmadas. Una v10 con teclas vendrá más adelante.
-  Esa variante necesita el firmware `voice_nokeys` (ver abajo). Archivos fuera del repo, como los de la v9.
+  Tiene dos variantes, las dos con un LED de 5 mm en el frontal: **con un botón** de encendido (firmware `voice_1btn`)
+  y **sin botones** (firmware `voice_nokeys`), que se maneja con el mando web y las palmadas; ver abajo. Una v10 con
+  cuatro teclas vendrá más adelante. Archivos fuera del repo, como los de la v9.
 - **Versiones anteriores** (v5 y las de 97 y 112 mm de fondo): superadas. Sus cotas, la ventana de pantalla, la posición
   de la batería y el alargador de microSD **no valen para la v9**.
 
@@ -192,18 +192,18 @@ hace falta. El cableado y sus pines son los de [Integración física en la carca
 
 ### Lista de materiales
 
-| Pieza | tele90 v9 | tele90 v10 sin botones | Notas |
-|---|---|---|---|
-| Freenove ESP32-S3 Display 2.8″, FNK0104A o FNK0104B | 1 | 1 | [Variante A o B](#variante-a-o-b-cómo-saberlo) |
-| microSD | 1 | 1 | FAT32 con esquema MBR |
-| Altavoz de 40 × 28 mm | 1 | 1 | Al conector de altavoz de la placa (JST de 1,25 mm, 2 pines) |
-| LiPo de una celda, YUNIQUE 103665 (3,7 V, 3000 mAh anunciados, JST 1,25) | 1 | 1 | Comprueba la [polaridad](#batería) antes de conectarla |
-| Pulsador de 6 × 6 mm | 4 | — | Entre su GPIO y GND |
-| LED | 1, de 3 mm | 1, de 5 mm | Al TXD del conector UART (GPIO43) |
-| Resistencia de ~1 kΩ | 1 | 1 | En serie con el LED |
-| Imanes | 12 | 8, de 8 × 1,5 mm | El cierre, sin tornillos |
-| Piezas impresas | Frontal, cuerpo, tapa trasera, 4 teclas, soporte de pulsadores y 4 patas | Frontal, cuerpo y 4 patas | Ver abajo |
-| Cable fino y flexible | — | — | Para teclas y LED; el GND, del conector I2C o del UART |
+| Pieza | tele90 v9 | tele90 v10 con un botón | tele90 v10 sin botones | Notas |
+|---|---|---|---|---|
+| Freenove ESP32-S3 Display 2.8″, FNK0104A o FNK0104B | 1 | 1 | 1 | [Variante A o B](#variante-a-o-b-cómo-saberlo) |
+| microSD | 1 | 1 | 1 | FAT32 con esquema MBR |
+| Altavoz de 40 × 28 mm | 1 | 1 | 1 | Al conector de altavoz de la placa (JST de 1,25 mm, 2 pines) |
+| LiPo de una celda, YUNIQUE 103665 (3,7 V, 3000 mAh anunciados, JST 1,25) | 1 | 1 | 1 | Comprueba la [polaridad](#batería) antes de conectarla |
+| Pulsador de 6 × 6 mm | 4 | 1 | — | Entre su GPIO y GND (IO16 en la de un botón) |
+| LED | 1, de 3 mm | 1, de 5 mm | 1, de 5 mm | Al TXD del conector UART (GPIO43) |
+| Resistencia de ~1 kΩ | 1 | 1 | 1 | En serie con el LED |
+| Imanes | 12 | 8 | 8, de 8 × 1,5 mm | El cierre, sin tornillos |
+| Piezas impresas | Frontal, cuerpo, tapa trasera, 4 teclas, soporte de pulsadores y 4 patas | Frontal, cuerpo, botón, soporte del pulsador y 4 patas | Frontal, cuerpo y 4 patas | Ver abajo |
+| Cable fino y flexible | — | — | — | Para teclas y LED; el GND, del conector I2C o del UART |
 
 ### Impresión
 
@@ -217,8 +217,8 @@ hace falta. El cableado y sus pines son los de [Integración física en la carca
 
 1. **Prueba la placa suelta**, con el altavoz conectado: la primera prueba del [README](../README.md#primera-prueba-el-clip-de-demostración)
    (clip de demostración, imagen, sonido y microSD).
-2. **Graba el firmware de tu variante:** `voice_nokeys` (o `voice_nokeys_ww`) en la v10 sin botones; `pautv` o `voice`
-   en la v9 ([variantes](../README.md#variantes-qué-montar-y-qué-firmware)).
+2. **Graba el firmware de tu variante:** `voice_nokeys` (o `voice_nokeys_ww`) en la v10 sin botones; `voice_1btn` en la
+   de un botón; `pautv` o `voice` en la v9 ([variantes](../README.md#variantes-qué-montar-y-qué-firmware)).
 3. **Cablea el LED** con la resistencia en serie: el ánodo hacia la resistencia y el TXD, el cátodo a GND del mismo
    conector; RXD y 5V, aislados. Con la tele encendida, el LED queda fijo y se apaga un instante con cada orden.
 4. **En la v9, cablea las cuatro teclas** y comprueba cada una en el registro serie (`[INPUT] CH_PREV`, `CH_NEXT`,

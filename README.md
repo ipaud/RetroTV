@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/img/logo-crt.jpg" width="360" alt="RETROTV: logo en una pantalla de tubo">
+  <img src="docs/img/case-1btn-hero.jpg" width="720" alt="Render de la tele RETROTV: carcasa naranja con forma de tele de tubo, el logo en la pantalla, un LED rojo y un botón">
 </p>
 
 <h1 align="center">RETROTV</h1>
@@ -159,20 +159,14 @@ Todas usan la misma placa. Cambian la carcasa, cómo se maneja y el entorno de P
      renders y más grande que ellos, como docs/img/tele90-v10-real.jpg, con un pie que diga que es la tele de verdad. -->
 
 <p align="center">
-  <img src="docs/img/case-front.jpg" width="42%" alt="Render de la carcasa tele90 v9 de frente: pantalla con la carta de ajuste, cuatro teclas debajo y patas">
-  <img src="docs/img/case-back.jpg" width="42%" alt="Render de la tele90 v9 por detrás: rejillas, USB-C en el lateral y la pegatina con el QR del mando">
-  <br><sub>Renders de la tele90 v9: tres piezas y cuatro teclas.</sub>
-</p>
-
-<p align="center">
-  <img src="docs/img/case-v10-front.jpg" width="31%" alt="Render de la tele90 v10 sin botones de frente: frontal liso, la ventana de la pantalla y un único agujero para el LED abajo a la derecha">
-  <img src="docs/img/case-v10-back.jpg" width="31%" alt="Render de la tele90 v10 por detrás: rejillas en la trasera y en el techo, un recuadro liso en la trasera y la ranura del USB-C en el lateral">
-  <img src="docs/img/case-v10-exploded.jpg" width="31%" alt="Despiece de la tele90 v10: el frontal, con la ventana de la pantalla, separado del cuerpo, que queda abierto por delante">
-  <br><sub>Renders de la tele90 v10 sin botones: frontal y cuerpo, que cierran con 8 imanes, y solo el LED en el frontal.</sub>
+  <img src="docs/img/case-1btn-front.jpg" width="49%" alt="Render de la tele90 v10 de un botón vista desde la derecha: carcasa naranja, logo RETROTV en la pantalla, LED rojo y botón redondo abajo, y la ranura del USB-C en el lateral">
+  <img src="docs/img/case-1btn-back.jpg" width="49%" alt="Render de la misma tele por detrás: rejillas en el techo y en la trasera, y el hueco para la pegatina">
+  <img src="docs/img/case-1btn-exploded.jpg" width="99%" alt="Despiece: el cuerpo, la batería, el altavoz, la placa con la pantalla y el frontal con el LED y el botón">
+  <br><sub>Renders de la tele90 v10 de un botón. Dos piezas que cierran con imanes; dentro van la placa, el altavoz y la batería.</sub>
 </p>
 
 **La carcasa es un diseño propio y sus archivos (STL) no están publicados**, ni los de la v9 ni los de la v10. Una
-v10 con teclas vendrá más adelante. Medidas y piezas: [la guía de hardware](docs/HARDWARE.md#integración-física-en-la-carcasa).
+v10 con cuatro teclas vendrá más adelante. Medidas y piezas: [la guía de hardware](docs/HARDWARE.md#integración-física-en-la-carcasa).
 
 ## Qué hace
 
