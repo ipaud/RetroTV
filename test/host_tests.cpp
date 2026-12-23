@@ -10,6 +10,7 @@
 
 #include "audio/Synth.h"
 #include "check.h"
+#include "display/Glow.h"
 #include "input/ButtonLogic.h"
 #include "input/GestureLogic.h"
 #include "media/JpegFrameSplitter.h"
@@ -129,6 +130,18 @@ static void testButtonMapping() {
   CHECK(channelButtonEvent(ClickEvent::None) == InputEvent::None);
 }
 
+// The one-button case: a click switches off at once on release; a hold mutes.
+static void testPowerButton() {
+  CHECK(powerButtonEvent(ClickEvent::Single) == InputEvent::Power);
+  CHECK(powerButtonEvent(ClickEvent::Long) == InputEvent::Mute);
+  CHECK(powerButtonEvent(ClickEvent::None) == InputEvent::None);
+  ClickDetector d(powerButtonTiming());
+  CHECK(d.update(true, 0) == ClickEvent::None);
+  CHECK(d.update(true, 40) == ClickEvent::None);
+  CHECK(d.update(false, 100) == ClickEvent::None);
+  CHECK(d.update(false, 140) == ClickEvent::Single);  // debounce only, no double-click wait
+}
+
 // The case's four keys: a press acts at once on release (no double-click wait), a hold acts
 // once, while held.
 static void testFrontKeys() {
@@ -192,15 +205,16 @@ struct Stroke {
 
   explicit Stroke(uint32_t startMs) : now(startMs) {}
 
-  void touch(int x, int y, uint32_t ms) {
+  void touch(int x, int y, uint32_t ms) { touch2(1, x, y, 0, 0, ms); }
+  void touch2(uint8_t fingers, int x, int y, int x2, int y2, uint32_t ms) {
     for (uint32_t t = 0; t < ms; t += 20) {
-      const Gesture g = det.update(true, x, y, now);
+      const Gesture g = det.update(fingers, x, y, x2, y2, now);
       if (g != Gesture::None) events.push_back(g);
       now += 20;
     }
   }
   void release() {
-    const Gesture g = det.update(false, 0, 0, now);
+    const Gesture g = det.update(0, 0, 0, 0, 0, now);
     if (g != Gesture::None) events.push_back(g);
     now += 20;
   }
@@ -266,7 +280,57 @@ static void testGestureOverflow() {
 
 static void testReleaseWithoutTouch() {
   GestureDetector d;
-  CHECK(d.update(false, 0, 0, 100) == Gesture::None);
+  CHECK(d.update(0, 0, 0, 0, 0, 100) == Gesture::None);
+}
+
+static void testPinch() {
+  Stroke s(5000);  // two fingers 160 px apart close to 40: off
+  s.touch2(2, 80, 120, 240, 120, 60);
+  s.touch2(2, 120, 120, 200, 120, 60);
+  s.touch2(2, 140, 120, 180, 120, 60);
+  s.touch(150, 121, 40);  // they merge, or one lifts first: no tap
+  s.release();
+  CHECK(s.only(Gesture::Pinch));
+
+  Stroke one(5000);  // one finger lands first, the second a moment later
+  one.touch(80, 100, 60);
+  one.touch2(2, 80, 100, 220, 180, 60);
+  one.touch2(2, 140, 130, 170, 150, 60);
+  one.release();
+  CHECK(one.only(Gesture::Pinch));
+
+  Stroke still(5000);  // two fingers held, a few px of wobble: nothing, not even a long press
+  still.touch2(2, 100, 120, 220, 120, 1000);
+  still.touch2(2, 104, 120, 216, 121, 100);
+  still.release();
+  CHECK(still.events.empty());
+
+  Stroke apart(5000);  // spreading them (zoom in) does nothing
+  apart.touch2(2, 140, 120, 180, 120, 60);
+  apart.touch2(2, 60, 120, 260, 120, 60);
+  apart.release();
+  CHECK(apart.events.empty());
+
+  Stroke small(5000);  // close together already: halving 50 px is under TOUCH_PINCH_MIN_PX
+  small.touch2(2, 140, 120, 190, 120, 60);
+  small.touch2(2, 155, 120, 175, 120, 60);
+  small.release();
+  CHECK(small.events.empty());
+
+  Stroke back(5000);  // closed, then opened again before lifting: not a pinch
+  back.touch2(2, 80, 120, 240, 120, 60);
+  back.touch2(2, 140, 120, 180, 120, 60);
+  back.touch2(2, 90, 120, 230, 120, 60);
+  back.release();
+  CHECK(back.events.empty());
+
+  Stroke after(5000);  // the next one-finger contact is a tap again
+  after.touch2(2, 80, 120, 240, 120, 60);
+  after.touch2(2, 140, 120, 180, 120, 60);
+  after.release();
+  after.touch(100, 100, 100);
+  after.release();
+  CHECK(after.events.size() == 2 && after.events[0] == Gesture::Pinch && after.events[1] == Gesture::Tap);
 }
 
 static void testGestureMapping() {
@@ -276,6 +340,7 @@ static void testGestureMapping() {
   CHECK(gestureToEvent(Gesture::SwipeUp) == InputEvent::VolUp);
   CHECK(gestureToEvent(Gesture::SwipeDown) == InputEvent::VolDown);
   CHECK(gestureToEvent(Gesture::LongPress) == InputEvent::Menu);
+  CHECK(gestureToEvent(Gesture::Pinch) == InputEvent::Power);
   CHECK(gestureToEvent(Gesture::None) == InputEvent::None);
 }
 
@@ -498,6 +563,36 @@ static void testAudioPathForVideo() {
   CHECK(!audioPathFor("/retrotv/notes.txt", out, sizeof(out)));
 }
 
+// ---------------------------------------------------------------------------------------------
+// Glow: the frame's average colour, eased onto the WS2812.
+
+static void testGlow() {
+  CHECK(GlowSum{}.rgb() == 0);
+  // 16x16 block, big endian: left half white, right half pure red.
+  std::vector<uint16_t> px(16 * 16);
+  for (int i = 0; i < 16 * 16; ++i) px[i] = i % 16 < 8 ? 0xFFFF : 0x00F8;
+  GlowSum sum;
+  sum.addBlock(px.data(), 16, 16);
+  CHECK(sum.n == 4);
+  CHECK(sum.rgb() == 0xFF7F7F);
+
+  GlowFade fade;
+  CHECK(fade.step(0xFFFFFF, 0) == 0);  // GLOW_MAX_LEVEL 0: always dark
+  fade = GlowFade{};
+  uint32_t out = 0, prevRed = 0;
+  bool rising = true;
+  for (int i = 0; i < 300; ++i) {
+    out = fade.step(0xFF8000, 255);
+    rising = rising && (out >> 16) >= prevRed;
+    prevRed = out >> 16;
+  }
+  CHECK(rising);
+  CHECK(out == 0xFF4000);  // reaches it exactly; 128 -> 64 with gamma 2
+  CHECK(fade.step(0xFF8000, 128) == 0x802000);
+  for (int i = 0; i < 300; ++i) out = fade.step(0, 255);
+  CHECK(out == 0);
+}
+
 int main() {
   testSingleClick();
   testDoubleClick();
@@ -507,6 +602,7 @@ int main() {
   testMillisOverflow();
   testClickThenHoldIsLong();
   testButtonMapping();
+  testPowerButton();
   testFrontKeys();
   testPowerOffAnimation();
 
@@ -516,6 +612,7 @@ int main() {
   testMovedHoldIsNotLong();
   testGestureOverflow();
   testReleaseWithoutTouch();
+  testPinch();
   testGestureMapping();
   testTouchMapping();
 
@@ -534,9 +631,11 @@ int main() {
 
   testEpisodeFileFilter();
   testAudioPathForVideo();
+  testGlow();
 
   runChannelTests();
   runOverlayTests();
+  runBugTests();
   runOnAirTests();
   runTeletextTests();
   runRemoteTests();

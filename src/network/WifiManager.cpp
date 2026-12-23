@@ -1,6 +1,8 @@
 #include "network/WifiManager.h"
 
 #include <WiFi.h>
+#include <esp_mac.h>
+#include <esp_random.h>
 #include <esp_wifi.h>
 #include <time.h>
 
@@ -81,12 +83,15 @@ void WifiManager::begin(const WifiNetworks& networks) {
     state_ = WifiState::NoConfig;
     firstAttemptDone_ = true;
     PLOG("WIFI", "no credentials (wifi.json / secrets.h): LOCAL MODE");
+    // The setup network starts here, not in loop(): this also brings the network stack up, and the web
+    // server (started right after) asserts "Invalid mbox" on its first socket without it.
+    if (!apForbidden_) startSetupAp();
     return;
   }
   WiFi.persistent(false);        // credentials never copied into the Wi-Fi NVS area
   WiFi.setAutoReconnect(false);  // this state machine owns every retry
   WiFi.setHostname(PAUTV_HOSTNAME);
-  WiFi.mode(WIFI_STA);
+  WiFi.mode(apActive_ ? WIFI_AP_STA : WIFI_STA);  // a setup network in use stays up
   // No modem sleep: with it the radio naps between beacons (~100 ms ping on the real router)
   // and a remote channel gets ~150 KB/s, less than an MJPEG stream needs. The TV is on mains.
   WiFi.setSleep(false);
@@ -199,7 +204,8 @@ bool WifiManager::removeNetwork(const char* ssid) {
 }
 
 bool WifiManager::startUserScan() {
-  if (state_ != WifiState::Online && state_ != WifiState::Offline) return false;
+  const bool noneYet = state_ == WifiState::NoConfig && apActive_;  // the setup page lists networks to pick
+  if (state_ != WifiState::Online && state_ != WifiState::Offline && !noneYet) return false;
   if (WiFi.scanNetworks(true, false, false, SCAN_MS_PER_CHANNEL) == WIFI_SCAN_FAILED) return false;
   userScan_ = true;
   return true;
@@ -242,6 +248,7 @@ void WifiManager::retryNow() {
 }
 
 void WifiManager::loop(uint32_t nowMs) {
+  loopSetupAp(nowMs);
   if (state_ == WifiState::NoConfig) return;
   const wl_status_t status = WiFi.status();
 
@@ -327,3 +334,55 @@ void WifiManager::ipString(char* out, size_t len) const {
 }
 
 int WifiManager::rssi() const { return WiFi.RSSI(); }
+
+// The setup network is wanted with no network saved, or once the TV has been offline a while.
+// A round of attempts (Connecting) does not close it: only getting online does.
+void WifiManager::loopSetupAp(uint32_t nowMs) {
+  const bool wanted = state_ == WifiState::NoConfig ||
+                      (state_ == WifiState::Offline && nowMs - offlineSinceMs_ >= WIFI_SETUP_AFTER_OFFLINE_MS);
+  if (wanted && !apActive_ && !apForbidden_) startSetupAp();
+  if (!apActive_) return;
+  dns_.processNextRequest();
+  if (state_ != WifiState::Online) {
+    apCloseAtMs_ = 0;
+  } else if (apCloseAtMs_ == 0) {
+    apCloseAtMs_ = (nowMs + WIFI_SETUP_GRACE_MS) | 1u;
+  } else if (static_cast<int32_t>(nowMs - apCloseAtMs_) >= 0) {
+    stopSetupAp();
+  }
+}
+
+void WifiManager::startSetupAp() {
+  uint8_t mac[6];
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);  // from the chip, no radio needed
+  setupApSsid(mac, apSsid_, sizeof(apSsid_));
+  setupApPassword(esp_random, apPassword_, sizeof(apPassword_));
+  setupApQr(apSsid_, apPassword_, apQr_, sizeof(apQr_));
+  WiFi.persistent(false);
+  WiFi.setHostname(PAUTV_HOSTNAME);
+  WiFi.mode(WIFI_AP_STA);  // the station stays: it scans for the phone's list and tries the network it picks
+  // ponytail: channel 1, two phones at most. When the station joins a router the AP follows its channel
+  // and the phone may drop; the page says what to do then.
+  if (!WiFi.softAP(apSsid_, apPassword_, 1, 0, 2)) {
+    PLOG("WIFI", "setup network did not start");
+    WiFi.mode(WIFI_STA);  // never off: the web server needs the network stack
+    apForbidden_ = true;  // not retried every loop; a reboot tries again
+    return;
+  }
+  dns_.start(53, "*", WiFi.softAPIP());
+  apActive_ = true;
+  apCloseAtMs_ = 0;
+  PLOG("WIFI", "setup network \"%s\" up (password in the QR), page at http://%s/", apSsid_,
+       WiFi.softAPIP().toString().c_str());
+}
+
+void WifiManager::stopSetupAp(bool forever) {
+  if (forever) apForbidden_ = true;
+  if (!apActive_) return;
+  dns_.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  apActive_ = false;
+  apCloseAtMs_ = 0;
+  PLOG("WIFI", "setup network closed");
+}

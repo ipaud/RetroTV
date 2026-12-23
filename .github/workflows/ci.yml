@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [pautv, voice, voice_nokeys, voice_ww, voice_nokeys_ww]
+        env: [pautv, voice, voice_nokeys, voice_1btn, voice_ww, voice_nokeys_ww]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

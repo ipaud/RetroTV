@@ -58,10 +58,12 @@ Con la tele en la Wi-Fi, abre **http://retrotv.local** en el móvil, conectado a
   ve la tele puede tocar los ajustes. Hay un solo móvil emparejado a la vez: emparejar otro desconecta el anterior.
 - **Wi-Fi:** las redes guardadas (sin contraseña), BUSCAR REDES para las de 2,4 GHz al alcance y AÑADIR RED, que la
   guarda en `wifi.json` de la SD. Las redes de `secrets.h` van en el firmware y no se pueden borrar desde aquí.
-- **Pantalla y sonido:** brillo y volumen, guardados como con los mandos.
+- **Pantalla y sonido:** brillo, volumen y la luz de tubo (el LED de dentro sigue la imagen), guardados como con
+  los mandos.
 - **Voz** (solo con el firmware `voice`): micrófono, palmadas, sensibilidad, escuchar palmadas al apagar (STANDBY VOZ)
-  y el destello del piloto al oír una palmada; los mismos ajustes que AJUSTES → VOZ en la tele. La grabadora no está
-  aquí a propósito: el mando no tiene PIN y cualquiera en la Wi-Fi podría grabar la sala
+  y el destello del piloto al oír una palmada; los mismos ajustes que AJUSTES → VOZ en la tele. **GRABAR MENSAJE**
+  pone a grabar la tele (3, 2, 1 y ● REC hasta 15 s con su micrófono; cualquier tecla del mando lo para). Solo aquí,
+  con el móvil emparejado: el mando sin emparejar no tiene PIN y cualquiera en la Wi-Fi podría grabar la sala
   ([palmadas y mensajes](CONTROLS.md#palmadas-y-mensajes)). Con `voice_ww` y `voice_nokeys_ww`, también «Hola ESP» y
   «Hey Retro» (experimental).
 - **Canales:** activa o desactiva cada canal. Se guarda en `channels.json` de la SD; el zapeo y el mando se saltan los
@@ -92,8 +94,10 @@ Con la tele en la Wi-Fi, abre **http://retrotv.local** en el móvil, conectado a
 
 Los `POST` necesitan la cabecera `X-RETROTV: 1`. Los ajustes van en `/api/config/…`:
 - se empareja con `POST /api/config/pair/start` y `POST /api/config/pair {"code"}`, que devuelve un `token`;
-- el resto necesita la cabecera `X-RETROTV-Token`: `info`, `wifi`, `display`, `channels`, `voice` (`GET`, y `POST`
-  con `{"mic", "claps", "sensitivity", "standby": "voice"|"deep", "led"}`, más `"hola_esp"` y `"hey_retro"` en
+- el resto necesita la cabecera `X-RETROTV-Token`: `info`, `wifi`, `display` (`POST` con `{"brightness", "volume",
+  "glow": true|false}`, cualquiera de ellos), `channels`, `voice` (`GET`, y `POST`
+  con `{"mic", "claps", "sensitivity", "standby": "voice"|"deep", "led"}`; `POST voice/record` pone a grabar la tele),
+  más `"hola_esp"` y `"hey_retro"` en
   `voice_ww` y `voice_nokeys_ww`; sin voz responde `{"available": false}`)
   y `reboot`.
 

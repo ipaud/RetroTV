@@ -3,6 +3,6 @@
 idf_component_register(
     SRCS "main.cpp" "MicroWakeWord.cpp" "../../lib/es8311/es8311.cpp"
     INCLUDE_DIRS "." "../../include" "../../src" "../../lib/es8311"
-    REQUIRES driver esp_driver_i2s esp_driver_gpio esp_adc esp_partition app_update nvs_flash esp_timer
+    REQUIRES driver esp_driver_i2s esp_driver_gpio esp_driver_ledc esp_adc esp_partition app_update nvs_flash esp_timer
              esp_driver_usb_serial_jtag
     EMBED_FILES "../models/heyretro.tflite")

@@ -294,9 +294,10 @@ text-shadow:0 -1px 0 #0009,0 1px 0 #ffffff24}
 <div class="sec"><h3>PANTALLA Y SONIDO</h3>
 <label class="fld">Brillo <output id="bo"></output><input type="range" id="bri" min="10" max="100" step="10"></label>
 <label class="fld">Volumen <output id="vo"></output><input type="range" id="vlm" min="0" max="100" step="5"></label>
+<label class="chl"><input type="checkbox" class="sw" id="glow"><span>Luz de tubo (LED interior)</span></label>
 <p class="msg" id="dmsg" role="status"></p></div>
 <div class="sec" id="vsec" hidden><h3>VOZ</h3>
-<p>Palmadas y apagado por voz. La grabadora solo se usa desde la tele: el mando no puede grabar.</p>
+<p>Palmadas, apagado por voz y mensajes.</p>
 <ul class="list">
 <li><label class="chl"><input type="checkbox" class="sw" id="vmic"><span>Micr&oacute;fono</span></label></li>
 <li><label class="chl"><input type="checkbox" class="sw" id="vclap"><span>Palmadas</span></label></li>
@@ -306,6 +307,8 @@ text-shadow:0 -1px 0 #0009,0 1px 0 #ffffff24}
 <li id="lretro" hidden><label class="chl"><input type="checkbox" class="sw" id="vretro"><span>&laquo;Hey Retro&raquo; (experimental)</span></label></li>
 </ul>
 <label class="fld">Sensibilidad <output id="vso"></output><input type="range" id="vsen" min="0" max="100" step="10"></label>
+<div id="vrec" hidden><button class="btn go" id="rec">GRABAR MENSAJE</button>
+<p>La tele cuenta 3, 2, 1 y graba hasta 15&nbsp;s con su micr&oacute;fono: habla cerca de ella. Cualquier tecla del mando lo para. Se oye en el canal MENSAJES.</p></div>
 <p class="msg" id="vmsg" role="status"></p></div>
 <div class="sec"><h3>CANALES</h3><ul class="list" id="chs"></ul><p class="msg" id="cmsg" role="status"></p></div>
 <div class="sec"><h3>INFORMACI&Oacute;N</h3><dl id="info"></dl>
@@ -401,19 +404,21 @@ if(!ssid){msg('wmsg','Escribe el nombre de la red',1);return}
 if(password&&password.length<8){msg('wmsg','La contrase\u00f1a necesita al menos 8 caracteres',1);return}
 try{await cfg('wifi/add',{ssid,password});$('pass').value='';msg('wmsg','Guardada. La tele la usar\u00e1 cuando la tenga al alcance');
 renderNets((await cfg('wifi')).networks)}catch(e){msg('wmsg',e.message,1)}};
-function renderDisplay(d){$('bri').value=d.brightness;$('vlm').value=d.volume;$('bo').textContent=d.brightness+' %';$('vo').textContent=d.volume}
+function renderDisplay(d){$('bri').value=d.brightness;$('vlm').value=d.volume;$('bo').textContent=d.brightness+' %';$('vo').textContent=d.volume;$('glow').checked=d.glow}
+$('glow').onchange=async()=>{try{renderDisplay(await cfg('display',{glow:$('glow').checked}));msg('dmsg','Guardado')}catch(e){msg('dmsg',e.message,1)}};
 for(const [id,key,out,suf] of [['bri','brightness','bo',' %'],['vlm','volume','vo','']]){
 $(id).oninput=()=>{$(out).textContent=$(id).value+suf};
 $(id).onchange=async()=>{try{renderDisplay(await cfg('display',{[key]:+$(id).value}));msg('dmsg','Guardado')}catch(e){msg('dmsg',e.message,1)}}}
 function renderVoice(v){$('vsec').hidden=!v.available;if(!v.available)return;
 $('vmic').checked=v.mic;$('vclap').checked=v.claps;$('vled').checked=v.led;$('vsb').checked=v.standby==='voice';
-$('vsb').disabled=v.standby_fixed;$('vsen').value=v.sensitivity;$('vso').textContent=v.sensitivity;
+$('vsb').disabled=v.standby_fixed;$('vrec').hidden=!v.recorder;$('vsen').value=v.sensitivity;$('vso').textContent=v.sensitivity;
 const ww='hola_esp' in v;$('lhola').hidden=$('lretro').hidden=!ww;if(ww){$('vhola').checked=v.hola_esp;$('vretro').checked=v.hey_retro}
 if(v.standby_fixed)msg('vmsg','Sin teclas: al apagar siempre escucha palmadas; sin palmadas, el mando la vuelve a encender')}
 async function setVoice(b){try{renderVoice(await cfg('voice',b));msg('vmsg','Guardado')}
 catch(e){msg('vmsg',e.message,1);try{renderVoice(await cfg('voice'))}catch(_){}}}
 for(const [id,key] of [['vmic','mic'],['vclap','claps'],['vled','led'],['vhola','hola_esp'],['vretro','hey_retro']])$(id).onchange=()=>setVoice({[key]:$(id).checked});
 $('vsb').onchange=()=>setVoice({standby:$('vsb').checked?'voice':'deep'});
+$('rec').onclick=async()=>{try{await cfg('voice/record',{});msg('vmsg','Mira la tele: habla cuando salga \u25cf REC')}catch(e){msg('vmsg',e.message,1)}};
 $('vsen').oninput=()=>{$('vso').textContent=$('vsen').value};$('vsen').onchange=()=>setVoice({sensitivity:+$('vsen').value});
 function renderChs(list){const u=$('chs');u.textContent='';for(const c of list){const l=el('li'),lab=el('label','','chl'),sw=el('input');
 sw.type='checkbox';sw.className='sw';sw.checked=c.enabled;lab.append(sw,el('span',String(c.n).padStart(2,'0')+'  '+c.name));

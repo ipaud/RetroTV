@@ -87,10 +87,13 @@ void App::pollConfigRequests(uint32_t nowMs) {
         settings_.setVolume(static_cast<uint8_t>(r.volume));
         audio_.setVolume(settings_.volume());
       }
+      if (r.glow >= 0) settings_.setGlow(r.glow == 1);
       [[fallthrough]];
     case ConfigOp::DisplayGet:
-      reply.json(static_cast<size_t>(snprintf(reply.out, reply.cap, "{\"brightness\":%u,\"volume\":%u,\"muted\":%s}",
-                                              settings_.brightness(), settings_.volume(), muted_ ? "true" : "false")));
+      reply.json(static_cast<size_t>(snprintf(reply.out, reply.cap,
+                                              "{\"brightness\":%u,\"volume\":%u,\"muted\":%s,\"glow\":%s}",
+                                              settings_.brightness(), settings_.volume(), muted_ ? "true" : "false",
+                                              settings_.glow() ? "true" : "false")));
       break;
     case ConfigOp::ChannelsList:
       reply.json(configChannelsJson(reply.out, reply.cap));
@@ -106,6 +109,14 @@ void App::pollConfigRequests(uint32_t nowMs) {
       [[fallthrough]];
     case ConfigOp::VoiceGet:
       reply.json(voiceConfigJson(reply.out, reply.cap));
+      break;
+    case ConfigOp::VoiceRecord:  // paired phones only (src/web/ConfigApi.h)
+#if PAUTV_RECORDER_ENABLED
+      startRecorder();  // the TV's own countdown, ● REC and blinking LED; any remote key stops it
+      recError_[0] != '\0' ? reply.error(409, recError_) : reply.ok();
+#else
+      reply.error(404, "this firmware has no recorder");
+#endif
       break;
     case ConfigOp::Reboot:
       settings_.flush();

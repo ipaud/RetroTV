@@ -7,7 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.config import check_prebuffer_ms, live_profile, live_start_index
+from app.config import Settings, check_prebuffer_ms, check_token, live_profile, live_start_index
+from app.main import create_app
 from app.models import ChannelConfig
 from app.providers.base import Airing, UnavailableProvider
 
@@ -110,3 +111,28 @@ def test_guide_lists_what_is_on_now_and_next(client: TestClient, monkeypatch) ->
     assert [a["title"][:4] for a in sx3["airings"]] == ["NOW ", "NEXT", "THEN"]  # ended ones dropped, 3 at most
     assert len(sx3["airings"][0]["title"]) == 64
     assert sx3["airings"][1] == {"title": "NEXT", "start_ms": now + 1000, "end_ms": now + 2000}
+
+
+TOKEN = "0123456789abcdef"
+
+
+def test_public_mode_answers_only_its_secret_host(root, clock) -> None:
+    settings = Settings(channels_file=root / "channels.json", media_root=root, token=TOKEN)
+    client = TestClient(create_app(settings, now_ms=lambda: 3000 * 1000 + 1500, clock=clock))
+    for host in ("tv.example", "evil.tv.example", "0123456789abcdeF0.tv.example", "", b"\xe9.x"):
+        assert client.get("/api/channels", headers={"host": host}).status_code == 404
+        assert client.post("/api/sessions/1", headers={"host": host}).status_code == 404
+    assert client.get("/health", headers={"host": "tv.example"}).json() == {"status": "ok"}  # uptime checks
+    assert client.get("/openapi.json", headers={"host": f"{TOKEN}.tv.example"}).status_code == 404
+
+    tv = {"host": f"{TOKEN.upper()}.tv.example:80"}  # as the TV sends it: the host of the channel URL
+    info = client.post("/api/sessions/1", headers=tv).json()
+    assert client.get("/api/channels", headers=tv).status_code == 200
+    assert client.get(info["video"], headers={"host": "tv.example"}).status_code == 404
+
+
+def test_token_is_one_dns_label() -> None:
+    assert check_token("") == "" and check_token(TOKEN) == TOKEN
+    for bad in ("short", TOKEN.upper(), TOKEN + "-x", "a" * 64):
+        with pytest.raises(ValueError, match="PAUTV_TOKEN"):
+            check_token(bad)

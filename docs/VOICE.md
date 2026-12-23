@@ -265,7 +265,10 @@ siempre a STANDBY VOZ:
 
 1. **AJUSTES → VOZ → GRABAR MENSAJE** (VOL+), o serie `R`. No hay atajo de teclas (una combinación como CH− + VOL−
    está pensada, pero **no implementada**).
-   A propósito **no hay botón en el mando web**: no pide PIN, y cualquiera en la misma Wi-Fi podría grabar la sala.
+   También desde el **móvil emparejado**: Ajustes → VOZ → GRABAR MENSAJE (`POST /api/config/voice/record`). Solo el
+   emparejado, a propósito: el mando sin emparejar no pide PIN y cualquiera en la misma Wi-Fi podría grabar la sala;
+   para emparejar hay que ver el código en la pantalla de la tele. Graba el micrófono de la tele, con la misma cuenta
+   atrás, ● REC y el piloto parpadeando. En la tele sin botones es la única forma: no hay tecla para abrir AJUSTES.
 2. **GRABADORA** · 3 · 2 · 1 (una tecla aquí cancela sin grabar nada).
 3. **● REC 00:05 / 00:15** con una barra roja hasta el límite de 15 s. Cualquier tecla para.
 4. **GUARDANDO** (~1 s) y **MENSAJE GUARDADO #004**, o **ERROR AL GUARDAR** / **NO SD**. Vuelve al canal.

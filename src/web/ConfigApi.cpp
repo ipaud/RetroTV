@@ -108,14 +108,15 @@ bool parseSsid(const char* body, size_t len, char* ssid) {
   return true;
 }
 
-bool parseDisplay(const char* body, size_t len, int& brightness, int& volume) {
+bool parseDisplay(const char* body, size_t len, int& brightness, int& volume, int& glow) {
   JsonDocument doc;
   if (!parse(body, len, doc)) return false;
   brightness = doc["brightness"].is<int>() ? doc["brightness"].as<int>() : -1;
   volume = doc["volume"].is<int>() ? doc["volume"].as<int>() : -1;
+  glow = doc["glow"].is<bool>() ? doc["glow"].as<bool>() : -1;
   if (brightness != -1 && (brightness < BRIGHTNESS_MIN || brightness > 100)) return false;
   if (volume != -1 && (volume < 0 || volume > 100)) return false;
-  return brightness != -1 || volume != -1;
+  return brightness != -1 || volume != -1 || glow != -1;
 }
 
 bool parseVoice(const char* body, size_t len, VoiceChange& change) {
@@ -160,6 +161,7 @@ size_t writeVoiceJson(const VoiceConfig& c, char* out, size_t cap) {
       doc["hola_esp"] = c.holaEsp;
       doc["hey_retro"] = c.heyRetro;
     }
+    if (c.recorder) doc["recorder"] = true;
   }
   if (measureJson(doc) + 1 > cap) return 0;
   return serializeJson(doc, out, cap);

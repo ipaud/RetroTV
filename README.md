@@ -101,10 +101,12 @@ Sin carcasa ni batería: solo la placa, el altavoz y la microSD. El clip de prue
    ```
 
 7. **Qué deberías ver:** al arrancar, la tele crea `/retrotv/config/channels.json` con los canales de ejemplo y
-   sintoniza el canal 1, **RETROTV DEMO**. Si el destello y el pitido coinciden, el audio y el vídeo van sincronizados.
-   Con la placa suelta, un clic en **BOOT** pasa al canal siguiente y un doble clic vuelve al anterior. Los canales 2 y
-   3 están vacíos hasta que conviertas vídeos (salen como NO SIGNAL y la tele pasa al siguiente), el 8 es el teletexto
-   y el 9 la carta de ajuste.
+   sintoniza el canal 3, **RETROTV DEMO**. Si el destello y el pitido coinciden, el audio y el vídeo van sincronizados.
+   Con la placa suelta, un clic en **BOOT** pasa al canal siguiente y un doble clic vuelve al anterior. Los canales 5
+   y 6 (CANAL 1 y CANAL 2) y el 7 (**ALEATORIO**, un capítulo al azar de cualquier serie) están vacíos hasta que
+   conviertas vídeos (salen como NO SIGNAL y la tele pasa al siguiente), el 0 es el teletexto y el 8 la carta de
+   ajuste. El 1 (un tutorial) y el 2 (**SUPER8**, para películas, con su mosca) vienen desactivados
+   hasta que pongas su contenido: se activan desde los ajustes del mando web.
 
 Si la subida falla porque no aparece el puerto: mantén BOOT, pulsa RESET, suelta BOOT y vuelve a lanzarla. Si dice
 `No serial data received`, basta con repetirla.
@@ -114,7 +116,7 @@ Si la subida falla porque no aparece el puerto: mantén BOOT, pulsa RESET, suelt
 1. **Convierte tus vídeos** (solo los que tengas derecho a usar). Sin terminal: con
    [RetroTV Importar](docs/IMPORTER.md), una app de Mac que va en la propia tarjeta
    ([descarga](https://github.com/ipaud/RetroTV/releases/latest) o `importer/install.sh /Volumes/RETROTV`), se suelta una
-   carpeta y sale un canal nuevo; también prepara las tarjetas nuevas en exFAT. O a mano, a la carpeta del canal 2,
+   carpeta y sale un canal nuevo; también prepara las tarjetas nuevas en exFAT. O a mano, a la carpeta del canal 5,
    «CANAL 1»:
 
    ```sh
@@ -125,7 +127,9 @@ Si la subida falla porque no aparece el puerto: mantén BOOT, pulsa RESET, suelt
 2. **Ordena los canales** editando `/retrotv/config/channels.json`: nombres, números, carpetas, teletexto, carta de
    ajuste y canal del mando. Referencia completa: [canales](docs/CHANNELS.md#canales-retrotvconfigchannelsjson).
    Ejemplo: [data/example-config/channels.json](data/example-config/channels.json).
-3. **Añade la Wi-Fi** (solo 2,4 GHz) en `/retrotv/config/wifi.json`, a partir de
+3. **Añade la Wi-Fi** (solo 2,4 GHz). Sin tocar la SD: una tele sin red abre sola su propia Wi-Fi `RETROTV-XXXX` y
+   enseña un QR en pantalla; el móvil lo escanea, elige tu red y escribe la contraseña
+   ([cómo funciona](docs/CHANNELS.md#primer-arranque-sin-wi-fi)). O a mano en `/retrotv/config/wifi.json`, a partir de
    [wifi.example.json](data/example-config/wifi.example.json). Con ella llegan la hora, el
    [mando web](docs/REMOTE.md) en `http://retrotv.local` y los canales del [servidor en casa](server/README.md). Sin
    Wi-Fi, la tele funciona igual desde la SD. Detalle: [Wi-Fi](docs/CHANNELS.md#wi-fi).
@@ -201,13 +205,13 @@ flowchart LR
 
 ### Controles, en resumen
 
-| Orden | Teclas (v9) | BOOT, placa suelta | Mando web | Voz (`voice`) |
-|---|---|---|---|---|
-| Canal siguiente / anterior | CH+ / CH− | Clic / doble clic | CANAL ▲ / ▼ o la lista | — |
-| Volumen y silencio | VOL+ / VOL−; mantener VOL− silencia | — | VOLUMEN + / −, SILENCIO | — |
-| Menú de ajustes | Mantener CH+ | Mantener | AJUSTES (los del móvil) | — |
-| Apagar | Mantener CH− 2 s | — | ⏻ | Tres palmadas |
-| Encender | Cualquier tecla | BOOT | ⏻, solo desde STANDBY WI-FI | Tres palmadas desde STANDBY VOZ |
+| Orden | Teclas (v9) | BOOT, placa suelta | Táctil (FNK0104B) | Mando web | Voz (`voice`) |
+|---|---|---|---|---|---|
+| Canal siguiente / anterior | CH+ / CH− | Clic / doble clic | Deslizar → / ← | CANAL ▲ / ▼ o la lista | — |
+| Volumen y silencio | VOL+ / VOL−; mantener VOL− silencia | — | Deslizar ↑ / ↓ | VOLUMEN + / −, SILENCIO | — |
+| Menú de ajustes | Mantener CH+ | Mantener | Mantener 0,8 s | AJUSTES (los del móvil) | — |
+| Apagar | Mantener CH− 2 s | — | Pellizcar con dos dedos | ⏻ | Tres palmadas |
+| Encender | Cualquier tecla | BOOT | Tocar la pantalla | ⏻, solo desde STANDBY WI-FI | Tres palmadas desde STANDBY VOZ |
 
 Todos los detalles, los modos de apagado, la batería y el LED: [controles](docs/CONTROLS.md). El mando del móvil, con
 sus diseños, la guía y el emparejamiento: [mando web](docs/REMOTE.md).
@@ -236,18 +240,21 @@ sus diseños, la guía y el emparejamiento: [mando web](docs/REMOTE.md).
 
 ## Estado y limitaciones
 
-RETROTV es un proyecto personal en desarrollo. Se ha probado en una sola placa, una FNK0104A sin táctil; el detalle de cada prueba está en [el plan de pruebas](docs/TEST_PLAN.md).
+RETROTV es un proyecto personal en desarrollo. Se ha probado en una FNK0104A (sin táctil) y, para el táctil, en una FNK0104B; el detalle de cada prueba está en [el plan de pruebas](docs/TEST_PLAN.md).
 
 **Probado en la placa:** vídeo local a 20 fps con audio sincronizado, canales en emisión, zapeo, mando web y
 ajustes, canales por red y directos, lectura y carga de la batería, palmadas, STANDBY VOZ, grabadora y mensajes, el LED
 del frontal y, en pruebas, «Hola ESP» y «Hey Retro».
 
 **Pendiente o sin medir:**
+- La Wi-Fi de primer arranque (`RETROTV-XXXX` con QR): compila y su lógica está probada en el ordenador, pero aún no
+  se ha probado en la placa con un móvil ([TEST_PLAN](docs/TEST_PLAN.md#primer-arranque-sin-wi-fi)).
 - RetroTV Importar: probada en un Mac con Apple Silicon sobre tarjetas simuladas (imágenes FAT32 y exFAT), la parte
   Intel con Rosetta; falta una microSD de verdad, un Mac con Intel y el primer arranque de una copia descargada
   ([TEST_PLAN](docs/TEST_PLAN.md#retrotv-importar)).
 - Las cuatro teclas montadas en la carcasa: su lógica solo está probada en el ordenador.
-- El táctil: solo existe en la FNK0104B y no se ha probado en ninguna.
+- El táctil (solo en la FNK0104B): gestos, pellizco para apagar y toque para encender funcionan en la placa; falta
+  probar el mapeo de ejes con la pantalla en rotación 3 ([TEST_PLAN](docs/TEST_PLAN.md#fase-3--entrada-mandos-boot-y-táctil)).
 - Apagar con tres palmadas con la tele encendida (TV21).
 - Autonomía y consumo: las cifras de batería son **estimaciones** sin medidor, salvo la carga del 81 al 99 % en unas
   2 h 45 min. El aviso del LED con la batería baja aún no se ha visto con una descarga real.

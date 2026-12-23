@@ -40,13 +40,15 @@ class PairingGate {
 // Request bodies (small JSON). All validate their values.
 bool parseWifiAdd(const char* body, size_t len, char* ssid, char* password);  // 33 / 65 bytes
 bool parseSsid(const char* body, size_t len, char* ssid);
-bool parseDisplay(const char* body, size_t len, int& brightness, int& volume);  // -1 = not given
+// -1 = not given; glow (LUZ TUBO) is 0 or 1.
+bool parseDisplay(const char* body, size_t len, int& brightness, int& volume, int& glow);
 bool parseChannelToggle(const char* body, size_t len, uint16_t& number, bool& enabled);
 bool parseCode(const char* body, size_t len, char* code, size_t cap);
 
 // AJUSTES > VOZ from the phone (voice builds). A change carries only what the phone sent: -1 = not
-// given. "standby" is "voice" (STANDBY VOZ) or "deep" (AHORRO MAX). No recorder here, on purpose:
-// the remote has no PIN, and anyone on the Wi-Fi could record the room.
+// given. "standby" is "voice" (STANDBY VOZ) or "deep" (AHORRO MAX). The recorder starts only from the
+// paired phone (POST /api/config/voice/record): pairing needs the code on the TV's screen, and the TV
+// shows the countdown and ● REC, the LED blinking, while its microphone records.
 struct VoiceChange {
   int8_t mic = -1;
   int8_t claps = -1;
@@ -68,6 +70,7 @@ struct VoiceConfig {
   bool wakeWords = false;  // a _ww build: the phone shows the two wake words
   bool holaEsp = false;
   bool heyRetro = false;
+  bool recorder = false;   // GRABAR MENSAJE: the phone shows its button
 };
 size_t writeVoiceJson(const VoiceConfig& config, char* out, size_t cap);
 

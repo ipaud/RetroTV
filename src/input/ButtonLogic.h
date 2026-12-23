@@ -92,6 +92,23 @@ inline InputEvent frontKeyEvent(FrontKey key, ClickEvent e) {
   return InputEvent::None;
 }
 
+// The one-button case (PAUTV_POWER_BTN_PIN): a click switches the TV off, at once on release; pressing it
+// while off wakes the chip from deep sleep. A hold (BUTTON_LONG_PRESS_MS) mutes or unmutes; Buttons sends it
+// on release, because on SDA the codec cannot be written while the button holds the line low.
+inline ClickTiming powerButtonTiming() {
+  ClickTiming t;
+  t.doubleClickMs = 0;
+  return t;
+}
+
+inline InputEvent powerButtonEvent(ClickEvent e) {
+  switch (e) {
+    case ClickEvent::Single: return InputEvent::Power;
+    case ClickEvent::Long: return InputEvent::Mute;
+    default: return InputEvent::None;
+  }
+}
+
 // BOOT (a bare board's only button): click = next, double = previous, hold = menu.
 inline InputEvent channelButtonEvent(ClickEvent e) {
   switch (e) {

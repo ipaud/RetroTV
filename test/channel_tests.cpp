@@ -9,6 +9,7 @@
 
 #include "channels/ChannelManager.h"
 #include "check.h"
+#include "config.h"
 #include "storage/SdLayout.h"
 
 namespace {
@@ -29,13 +30,21 @@ void testDefaultChannelsJson() {
   ChannelManager cm;
   LoadReport r;
   CHECK(loadText(cm, DEFAULT_CHANNELS_JSON, r));  // the file the firmware writes must load
-  CHECK(cm.count() == 6);
-  CHECK(cm.enabledCount() == 5);
+  CHECK(cm.count() == 9);
+  CHECK(cm.enabledCount() == 6);  // 1 (the tutorial), 2 (films) and the remote wait for their content
   CHECK(r.skipped == 0);
-  CHECK(cm.at(0).number == 1 && cm.at(5).number == 10);
-  CHECK(cm.at(3).type == ChannelType::Internal && strcmp(cm.at(3).source, INTERNAL_TELETEXT) == 0);
-  CHECK(cm.at(4).type == ChannelType::Internal && strcmp(cm.at(4).source, INTERNAL_TESTCARD) == 0);
-  CHECK(cm.at(5).type == ChannelType::Remote && !cm.at(5).enabled);
+  // The order the project keeps: 0 teletext, 1 tutorial, 2 SUPER8 (films, with its bug), 3 the demo,
+  // the card's series from 5, then ALEATORIO, the test card and the remote.
+  CHECK(cm.at(0).number == 0 && cm.at(0).type == ChannelType::Internal &&
+        strcmp(cm.at(0).source, INTERNAL_TELETEXT) == 0);
+  CHECK(cm.at(1).number == 1 && !cm.at(1).enabled && strcmp(cm.at(1).source, sdpath::TUTORIAL_DIR) == 0);
+  CHECK(cm.at(2).number == 2 && !cm.at(2).enabled && strcmp(cm.at(2).bug, "super8") == 0);
+  CHECK(cm.at(3).number == 3 && strcmp(cm.at(3).id, "demo") == 0);  // CHANNEL_DEFAULT: the first boot
+  CHECK(cm.at(4).number == 5 && strcmp(cm.at(4).id, "channel01") == 0);
+  CHECK(cm.at(6).number == 7 && strcmp(cm.at(6).source, INTERNAL_RANDOM) == 0);
+  CHECK(cm.at(7).type == ChannelType::Internal && strcmp(cm.at(7).source, INTERNAL_TESTCARD) == 0);
+  CHECK(cm.at(8).type == ChannelType::Remote && !cm.at(8).enabled);
+  CHECK(cm.select(CHANNEL_DEFAULT) != nullptr && cm.current()->number == 3);
 }
 
 void testSortedAndZapping() {
@@ -118,6 +127,22 @@ void testTooManyChannels() {
   CHECK(r.skipped == 3);
 }
 
+void testBugField() {
+  ChannelManager cm;
+  LoadReport r;
+  CHECK(loadText(cm, R"({"channels":[
+    {"id":"a","number":1,"name":"A","type":"local","source":"/x","bug":"super8"},
+    {"id":"b","number":2,"name":"B","type":"local","source":"/x"},
+    {"id":"c","number":3,"name":"C","type":"local","source":"/x","bug":"a/../b"},
+    {"id":"d","number":4,"name":"D","type":"local","source":"/x","bug":"abcdefghijklmnopqrstuvwxyz"},
+    {"id":"e","number":5,"name":"E","type":"local","source":"/x","bug":7},
+    {"id":"f","number":6,"name":"F","type":"local","source":"/x","bug":""}]})", r));
+  CHECK(cm.count() == 3 && r.skipped == 3);
+  CHECK(strcmp(cm.at(0).bug, "super8") == 0);
+  CHECK(cm.at(1).bug[0] == '\0');  // none
+  CHECK(cm.at(2).bug[0] == '\0');  // empty name: none
+}
+
 void testIndexPath() {
   char out[64];
   CHECK(indexPathFor("/retrotv/media/c1/ep01.mjpeg", out, sizeof(out)));
@@ -197,6 +222,41 @@ static void testMessagesChannel() {
   CHECK(std::string(cm.current()->name) == "MENSAJES");
 }
 
+// ALEATORIO: only enabled folder series (not 0, the tutorial, nor a single file), never the same twice in a row.
+static void testRandomSeries() {
+  ChannelManager cm;
+  LoadReport r;
+  CHECK(loadText(cm, R"({"channels": [
+    {"id": "t", "number": 0, "name": "T", "type": "local", "source": "/retrotv/media/tutorial"},
+    {"id": "u", "number": 1, "name": "U", "type": "local", "source": "/retrotv/media/channel00"},
+    {"id": "a", "number": 2, "name": "A", "type": "local", "source": "/retrotv/media/a"},
+    {"id": "f", "number": 3, "name": "F", "type": "local", "source": "/retrotv/media/film.mjpeg"},
+    {"id": "b", "number": 4, "name": "B", "type": "local", "source": "/retrotv/media/b"},
+    {"id": "o", "number": 5, "name": "O", "type": "local", "source": "/retrotv/media/o", "enabled": false},
+    {"id": "n", "number": 6, "name": "N", "type": "remote", "source": "http://s:8080/channel/1"},
+    {"id": "x", "number": 7, "name": "Aleatorio", "type": "internal", "source": "random"}]})", r));
+  CHECK(cm.count() == 8 && r.skipped == 0);
+  bool onlySeries = true, sawA = false, sawB = false, repeated = false;
+  for (uint32_t k = 0; k < 50; ++k) {
+    const int pick = cm.pickRandomSeries(k * 2654435761u, -1);
+    const uint16_t n = pick >= 0 ? cm.at(static_cast<size_t>(pick)).number : 0;
+    onlySeries = onlySeries && (n == 2 || n == 4);
+    sawA = sawA || n == 2;
+    sawB = sawB || n == 4;
+    repeated = repeated || cm.pickRandomSeries(k, pick) == pick;
+  }
+  CHECK(onlySeries && sawA && sawB && !repeated);
+
+  ChannelManager one;
+  CHECK(loadText(one, R"({"channels": [
+    {"id": "a", "number": 2, "name": "A", "type": "local", "source": "/retrotv/media/a"}]})", r));
+  CHECK(one.pickRandomSeries(7, 0) == 0);  // the only series, again
+  ChannelManager none;
+  CHECK(loadText(none, R"({"channels": [
+    {"id": "x", "number": 7, "name": "Aleatorio", "type": "internal", "source": "random"}]})", r));
+  CHECK(none.pickRandomSeries(7, -1) == -1);
+}
+
 static void testSetEnabled() {
   ChannelManager cm;
   LoadReport r;
@@ -216,12 +276,14 @@ void runChannelTests() {
   testMessagesChannel();
   testChannelZero();
   testSetEnabled();
+  testRandomSeries();
   testDefaultChannelsJson();
   testSortedAndZapping();
   testValidation();
   testUnusableFiles();
   testTooManyChannels();
   testOsdText();
+  testBugField();
   testIndexPath();
   testEpisodeOrder();
 }

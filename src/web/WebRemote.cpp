@@ -8,6 +8,7 @@
 #include "config.h"
 #include "network/Mdns.h"
 #include "web/RemotePage.h"
+#include "web/SetupPage.h"
 
 namespace {
 
@@ -113,7 +114,7 @@ bool WebRemote::begin() {
   config.stack_size = WEB_TASK_STACK;
   config.max_open_sockets = 5;  // a phone loading the page opens a few at once; lwIP has 16
   config.lru_purge_enable = true;
-  config.max_uri_handlers = 10;
+  config.max_uri_handlers = 12;
   config.uri_match_fn = httpd_uri_match_wildcard;  // "/api/config/*"
   if (httpd_start(&server_, &config) != ESP_OK) {
     server_ = nullptr;
@@ -134,6 +135,7 @@ bool WebRemote::begin() {
       {"/api/guide", HTTP_GET, onGuide},
       {"/api/config/*", HTTP_GET, onConfig},
       {"/api/config/*", HTTP_POST, onConfig},
+      {"/*", HTTP_GET, onAnyOther},  // last: first match wins
   };
   for (const Route& r : routes) {
     httpd_uri_t uri = {};  // the websocket fields stay off
@@ -165,7 +167,17 @@ void WebRemote::publish(const RemoteState& state) {
 }
 
 esp_err_t WebRemote::onPage(httpd_req_t* req) {
-  return respond(req, "text/html; charset=utf-8", REMOTE_PAGE, HTTPD_RESP_USE_STRLEN);
+  const bool setup = static_cast<WebRemote*>(req->user_ctx)->setup_.load();
+  return respond(req, "text/html; charset=utf-8", setup ? SETUP_PAGE : REMOTE_PAGE, HTTPD_RESP_USE_STRLEN);
+}
+
+// Anything else: with the setup network open it is a phone's connectivity check (generate_204,
+// hotspot-detect.html, connecttest.txt...), and the redirect makes the phone offer the setup page.
+esp_err_t WebRemote::onAnyOther(httpd_req_t* req) {
+  if (!static_cast<WebRemote*>(req->user_ctx)->setup_.load()) return httpd_resp_send_404(req);
+  httpd_resp_set_status(req, "302 Found");
+  httpd_resp_set_hdr(req, "Location", "http://192.168.4.1/");
+  return respond(req, nullptr, nullptr, 0);
 }
 
 esp_err_t WebRemote::onState(httpd_req_t* req) {
@@ -358,9 +370,13 @@ esp_err_t WebRemote::onConfig(httpd_req_t* req) {
   if (post && pathIs(req, "/api/config/pair/start")) return onPairStart(req);
   if (post && pathIs(req, "/api/config/pair")) return onPair(req);
 
+  // The setup page has no token: it can only scan, add a network and read the state.
+  const bool setupOpen = self->setup_.load() && (pathIs(req, "/api/config/wifi/scan") ||
+                                                 pathIs(req, "/api/config/wifi/add") ||
+                                                 pathIs(req, "/api/config/info"));
   char token[PAIR_TOKEN_LEN + 2] = "";
-  if (httpd_req_get_hdr_value_str(req, TOKEN_HEADER, token, sizeof(token)) != ESP_OK ||
-      !self->gate_.allowed(token, millis())) {
+  if (!setupOpen && (httpd_req_get_hdr_value_str(req, TOKEN_HEADER, token, sizeof(token)) != ESP_OK ||
+                     !self->gate_.allowed(token, millis()))) {
     return sendError(req, 401, "pair first");
   }
 
@@ -390,7 +406,7 @@ esp_err_t WebRemote::onConfig(httpd_req_t* req) {
     r.op = ConfigOp::DisplayGet;
   } else if (post && pathIs(req, "/api/config/display")) {
     r.op = ConfigOp::DisplaySet;
-    ok = parseDisplay(body, static_cast<size_t>(len), r.brightness, r.volume);
+    ok = parseDisplay(body, static_cast<size_t>(len), r.brightness, r.volume, r.glow);
   } else if (!post && pathIs(req, "/api/config/channels")) {
     r.op = ConfigOp::ChannelsList;
   } else if (post && pathIs(req, "/api/config/channels")) {
@@ -401,6 +417,8 @@ esp_err_t WebRemote::onConfig(httpd_req_t* req) {
   } else if (post && pathIs(req, "/api/config/voice")) {
     r.op = ConfigOp::VoiceSet;
     ok = parseVoice(body, static_cast<size_t>(len), r.voice);
+  } else if (post && pathIs(req, "/api/config/voice/record")) {
+    r.op = ConfigOp::VoiceRecord;
   } else if (post && pathIs(req, "/api/config/reboot")) {
     r.op = ConfigOp::Reboot;
   } else {

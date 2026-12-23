@@ -8,6 +8,7 @@
 #include <algorithm>
 
 #include "board_config.h"
+#include "power/FrontLed.h"
 #include "power/LedPattern.h"
 #include "voice/VoiceStandby.h"
 
@@ -31,7 +32,7 @@ void db10Text(int16_t db10, char* out, size_t len) {
 // docs/WAKEWORD.md: STANDBY VOZ with «Hola ESP» runs in the standby app in app1 (ESP-IDF 5 + ESP-SR),
 // which makes app0 the boot partition again as it starts. Returns only if that app is not there (or
 // the switch failed): then this firmware's own STANDBY VOZ listens for claps as ever.
-void handOverToStandbyApp() {
+void handOverToStandbyApp(bool charging) {
   const esp_partition_t* app1 = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_1, nullptr);
   esp_app_desc_t desc = {};
   if (app1 == nullptr || esp_ota_get_partition_description(app1, &desc) != ESP_OK ||
@@ -42,6 +43,7 @@ void handOverToStandbyApp() {
   Preferences prefs;  // the standby app cannot know which case this is
   if (prefs.begin("pautv", false)) {
     prefs.putBool("ww_keys", PAUTV_HAS_KEYS != 0);
+    prefs.putBool("charging", charging);  // its LED breathes while charging; a cable already in shows no step
     prefs.end();
   }
   const esp_err_t err = esp_ota_set_boot_partition(app1);
@@ -134,8 +136,8 @@ void App::publishVoiceSettings() {
   s.addLine("MICROFONO  %s", settings_.micOn() ? "ON" : "OFF");
   s.addLine(settings_.micOn() ? Tone::Normal : Tone::Dim, "PALMADAS   %s", settings_.clapOn() ? "ON" : "OFF");
   s.addLine(claps ? Tone::Normal : Tone::Dim, "SENSIBLE   %u", settings_.clapSensitivity());
-  const bool voiceOff = settings_.voiceStandby() || !PAUTV_HAS_KEYS;  // without keys, the only way off
-  s.addLine(claps && PAUTV_CLAP_WAKE_ENABLED && PAUTV_HAS_KEYS ? Tone::Normal : Tone::Dim, "APAGADO    %s",
+  const bool voiceOff = settings_.voiceStandby() || !handWakes();  // without keys or touch, the only way off
+  s.addLine(claps && PAUTV_CLAP_WAKE_ENABLED && handWakes() ? Tone::Normal : Tone::Dim, "APAGADO    %s",
             voiceOff ? "STANDBY VOZ" : "AHORRO MAX");
   s.addLine(claps && voiceOff ? Tone::Normal : Tone::Dim, "LED ESCUCHA %s",
             settings_.listenLed() ? "ON" : "OFF");
@@ -178,7 +180,7 @@ void App::onVoiceSettingsInput(InputEvent e) {
           break;
         }
         case VoiceItem::PowerMode:
-          if (PAUTV_HAS_KEYS) settings_.setVoiceStandby(!settings_.voiceStandby());  // without keys: STANDBY VOZ only
+          if (handWakes()) settings_.setVoiceStandby(!settings_.voiceStandby());  // without keys or touch: STANDBY VOZ only
           break;
         case VoiceItem::ListenLed:
           settings_.setListenLed(!settings_.listenLed());
@@ -247,7 +249,7 @@ void App::applyVoiceChange(const VoiceChange& c) {
     const int s = (c.sensitivity + CLAP_SENSITIVITY_STEP / 2) / CLAP_SENSITIVITY_STEP * CLAP_SENSITIVITY_STEP;
     settings_.setClapSensitivity(static_cast<uint8_t>(s > 100 ? 100 : s));
   }
-  if (c.standbyVoice >= 0 && PAUTV_HAS_KEYS) settings_.setVoiceStandby(c.standbyVoice == 1);
+  if (c.standbyVoice >= 0 && handWakes()) settings_.setVoiceStandby(c.standbyVoice == 1);
   if (c.led >= 0) settings_.setListenLed(c.led == 1);
   if (c.holaEsp >= 0 && PAUTV_WAKEWORD_ENABLED) settings_.setHolaEsp(c.holaEsp == 1);
   if (c.heyRetro >= 0 && PAUTV_WAKEWORD_ENABLED) settings_.setHeyRetro(c.heyRetro == 1);
@@ -264,12 +266,13 @@ size_t App::voiceConfigJson(char* out, size_t cap) {
   c.mic = settings_.micOn();
   c.claps = settings_.clapOn();
   c.sensitivity = settings_.clapSensitivity();
-  c.standbyVoice = settings_.voiceStandby() || !PAUTV_HAS_KEYS;
-  c.standbyFixed = !PAUTV_HAS_KEYS;
+  c.standbyVoice = settings_.voiceStandby() || !handWakes();
+  c.standbyFixed = !handWakes();
   c.led = settings_.listenLed();
   c.wakeWords = PAUTV_WAKEWORD_ENABLED != 0;
   c.holaEsp = settings_.holaEsp();
   c.heyRetro = settings_.heyRetro();
+  c.recorder = PAUTV_RECORDER_ENABLED != 0;
   return writeVoiceJson(c, out, cap);
 }
 
@@ -279,7 +282,7 @@ bool App::voiceStandbyPossible() const {
 
 // STANDBY VOZ (docs/VOICE.md). powerDown() already played the CRT switch-off and turned off the
 // screen, backlight, Wi-Fi, speaker and LED. Here only the microphone keeps working, with the CPU
-// slowed down. One clap flashes the LED; a second one (or any key) restarts the TV, the same boot
+// slowed down. One clap flashes the LED; a second one (or any key, or a touch) restarts the TV, the same boot
 // as from deep sleep: intro, last channel, saved volume. A flat battery still ends in deep sleep.
 void App::voiceStandby() {
   PLOG("STANDBY", "voice standby: listening for three claps (or a key); heap %u KB (largest %u KB), psram %u KB",
@@ -290,13 +293,14 @@ void App::voiceStandby() {
   mic_.setPlaybackLoud(false);  // the speaker is off: nothing of its own to hear
   mic_.setClapMinDb10(CLAP_STANDBY_MIN_DB10);  // only a clap near the TV switches it on
   mic_.takeClapIndex();         // whatever was heard before does not count
+  battery_.enterStandby();      // the cable's smaller step from here (power/Battery.h)
   mic_.takeSequence();
   const uint32_t t0 = millis();
   while (buttons_.anyKeyDown() && millis() - t0 < STANDBY_RELEASE_WAIT_MS) delay(10);  // the key that asked
   delay(BUTTON_DEBOUNCE_MS);
 #if PAUTV_WAKEWORD_ENABLED
   if (settings_.holaEsp() || settings_.heyRetro()) {
-    handOverToStandbyApp();  // returns only when there is no standby app
+    handOverToStandbyApp(battery_.charging());  // returns only when there is no standby app
   } else {
     PLOG("STANDBY", "«Hola ESP» and «Hey Retro» off in AJUSTES > VOZ: claps only, here");
   }
@@ -337,9 +341,10 @@ void App::voiceStandby() {
     }
     if (ledOffAtMs != 0 && static_cast<int32_t>(now - ledOffAtMs) >= 0) ledOffAtMs = 0;
     const bool batteryLow = battery_.level() != BatteryLevel::Ok;
-    digitalWrite(PIN_LED_FRONT, ledOffAtMs != 0 || standbyLed(now, false, batteryLow) ? HIGH : LOW);
-    if (buttons_.anyKeyDown()) {
-      PLOG("STANDBY", "a key");
+    const bool lit = ledOffAtMs != 0 || standbyLed(now, false, batteryLow);
+    frontLed::set(ledOffAtMs == 0 && battery_.charging() ? chargingBreath(now) : lit ? 255 : 0);
+    if (buttons_.anyKeyDown() || touch_.fingerDown()) {
+      PLOG("STANDBY", "a key or a touch");
       wake = true;
     }
 #if PAUTV_DEBUG_STATS
@@ -369,7 +374,7 @@ void App::voiceStandby() {
     }
     if (wake) {
       PLOG("STANDBY", "%s: switching on", a == StandbyAction::Wake ? "three claps" : "woken");
-      digitalWrite(PIN_LED_FRONT, HIGH);  // "I heard you", before the restart
+      frontLed::set(255);  // "I heard you", before the restart
       Serial.flush();
       ESP.restart();
     }

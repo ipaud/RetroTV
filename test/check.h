@@ -18,6 +18,7 @@ inline int g_checks = 0;
 
 void runChannelTests();
 void runOverlayTests();
+void runBugTests();
 void runOnAirTests();
 void runTeletextTests();
 void runRemoteTests();

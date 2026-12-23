@@ -6,6 +6,7 @@
 #include <algorithm>
 
 #include "network/RemoteProtocol.h"
+#include "storage/SdLayout.h"
 
 namespace {
 
@@ -38,6 +39,7 @@ const char* parseChannel(JsonVariantConst v, Channel& ch) {
   const char* type = v["type"].as<const char*>();
   const char* source = v["source"].as<const char*>();
   const JsonVariantConst enabled = v["enabled"];
+  const char* bug = v["bug"].as<const char*>();
 
   if (id == nullptr || id[0] == '\0') return "missing id";
   if (strlen(id) >= CHANNEL_ID_LEN) return "id too long";
@@ -50,13 +52,21 @@ const char* parseChannel(JsonVariantConst v, Channel& ch) {
   if (source == nullptr || source[0] == '\0') return "missing source";
   if (strlen(source) >= CHANNEL_SOURCE_LEN) return "source too long";
   if (!enabled.isNull() && !enabled.is<bool>()) return "enabled must be true or false";
+  if (!v["bug"].isNull()) {
+    if (bug == nullptr) return "bug must be a name";
+    if (strlen(bug) >= CHANNEL_ID_LEN) return "bug name too long";
+    for (const char* c = bug; *c != '\0'; ++c) {  // it becomes a file name on the card
+      const bool ok = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '_' || *c == '-';
+      if (!ok) return "bug name has odd characters";
+    }
+  }
   if (ch.type == ChannelType::Local && source[0] != '/') return "local source must start with /";
   if (ch.type == ChannelType::Remote && !isRemoteChannelUrl(source)) {
     return "remote source must be http://<server>/channel/<n>";
   }
   if (ch.type == ChannelType::Internal && strcmp(source, INTERNAL_TESTCARD) != 0 &&
       strcmp(source, INTERNAL_TELETEXT) != 0 && strcmp(source, INTERNAL_REMOTE_QR) != 0 &&
-      strcmp(source, INTERNAL_MESSAGES) != 0) {
+      strcmp(source, INTERNAL_MESSAGES) != 0 && strcmp(source, INTERNAL_RANDOM) != 0) {
     return "unknown internal source";
   }
 
@@ -65,6 +75,7 @@ const char* parseChannel(JsonVariantConst v, Channel& ch) {
   toOsdText(name, ch.name, sizeof(ch.name));
   snprintf(ch.source, sizeof(ch.source), "%s", source);
   ch.enabled = enabled.isNull() || enabled.as<bool>();
+  if (bug != nullptr) snprintf(ch.bug, sizeof(ch.bug), "%s", bug);
   return nullptr;
 }
 
@@ -215,4 +226,26 @@ const Channel* ChannelManager::step(int direction) {
     }
   }
   return nullptr;
+}
+
+int ChannelManager::pickRandomSeries(uint32_t random, int last) const {
+  auto series = [this](size_t i) {
+    const Channel& c = channels_[i];
+    // Not the tutorial: channel 0 or the channel00 folder, wherever it is numbered.
+    return c.type == ChannelType::Local && c.enabled && c.number != 0 &&
+           strcmp(c.source, sdpath::TUTORIAL_DIR) != 0 && !isEpisodeFile(c.source);
+  };
+  size_t n = 0;
+  for (size_t i = 0; i < count_; ++i) n += series(i) ? 1 : 0;
+  if (n == 0) return -1;
+  int pick = -1;
+  for (size_t i = 0, seen = 0; i < count_ && pick < 0; ++i) {
+    if (series(i) && seen++ == random % n) pick = static_cast<int>(i);
+  }
+  if (pick != last || n == 1) return pick;
+  for (size_t step = 1; step < count_; ++step) {  // the next series after it, wrapping around
+    const size_t i = (static_cast<size_t>(pick) + step) % count_;
+    if (series(i)) return static_cast<int>(i);
+  }
+  return pick;
 }

@@ -32,7 +32,7 @@ trap 'rm -rf "$out_dir"' EXIT
 
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -g -O1 ${sanitize[@]+"${sanitize[@]}"} \
   -I include -I src -isystem "$json_src" -include test/third_party.h \
-  test/*.cpp src/channels/ChannelManager.cpp src/network/RemoteProtocol.cpp src/network/WifiNetworks.cpp src/web/RemoteApi.cpp src/web/ConfigApi.cpp -o "$out_dir/host_tests"
+  test/*.cpp src/channels/ChannelManager.cpp src/network/RemoteProtocol.cpp src/network/WifiNetworks.cpp src/network/SetupAp.cpp src/web/RemoteApi.cpp src/web/ConfigApi.cpp -o "$out_dir/host_tests"
 
 "$out_dir/host_tests"
 python3 tools/make_index.py --self-test

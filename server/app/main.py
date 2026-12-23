@@ -1,6 +1,6 @@
 """RETROTV Server: channels for the RETROTV set, in the only format it plays (raw MJPEG 320x240
-+ ADTS AAC mono), over plain HTTP on the local network. Personal use: never expose it to the
-Internet.
++ ADTS AAC mono), over plain HTTP. Personal use: on the local network, or on the Internet only with
+PAUTV_TOKEN set (then it answers only requests to <token>.<domain>; see server/README.md).
 
     GET  /health                 {"status": "ok"}
     GET  /api/channels           the channel list, with online state
@@ -23,12 +23,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import secrets
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from . import mdns
@@ -99,7 +100,20 @@ def create_app(
         if stop:
             await stop()
 
-    app = FastAPI(title="RETROTV Server", version=VERSION, lifespan=lifespan)
+    def check_host(request: Request) -> None:
+        """Internet mode. The TV only knows its channel URL and repeats its host in every request
+        (session, streams, guide, bench), so the token is the host's first label:
+        http://<token>.tv.example/channel/5. Anything else gets the 404 of a server with nothing here.
+        ponytail: plain HTTP and DNS carry the token in clear (the TV has no TLS); it keeps strangers
+        off FFmpeg, it is no protection against someone on the path. Rotate it if it leaks."""
+        label = request.headers.get("host", "").split(":")[0].split(".")[0].lower()
+        if request.url.path != "/health" and not secrets.compare_digest(label.encode(), settings.token.encode()):
+            raise HTTPException(404)
+
+    public = bool(settings.token)
+    app = FastAPI(title="RETROTV Server", version=VERSION, lifespan=lifespan,
+                  dependencies=[Depends(check_host)] if public else [],
+                  openapi_url=None if public else "/openapi.json")  # the docs routes skip dependencies
 
     def channel_or_404(number: int):
         channel = registry.get(number)

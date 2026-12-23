@@ -4,7 +4,8 @@
 #   docker build -f server/Dockerfile -t retrotv-server .
 #
 # The image carries the server, FFmpeg and the synthetic demo clip; the channel list is mounted
-# from outside (config/channels.json). Home network only: never publish the port to the Internet.
+# from outside (config/channels.json). Without PAUTV_TOKEN, home network only: never publish the port
+# to the Internet (server/README.md, "En Internet").
 FROM python:3.12-slim
 
 RUN apt-get update \

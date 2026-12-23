@@ -12,14 +12,15 @@ fuente (archivos · HLS oficial · 3Cat; más adelante RTVE, Tunarr)
   → ESP32 → el mismo MediaPlayer que lee de la SD
 ```
 
-Uso personal. Por defecto solo escucha en el propio ordenador. En la red de casa (`--lan`) no hay que abrir nunca el
-puerto hacia Internet: no hay autenticación y no es un relay público.
+Uso personal. Por defecto solo escucha en el propio ordenador. Sin `PAUTV_TOKEN` no hay autenticación: en la red de
+casa (`--lan`) no abras nunca el puerto hacia Internet. Para Internet, ver [En Internet (VPS)](#en-internet-vps).
 
 ## Arrancar
 
 ```sh
 server/run.sh          # 127.0.0.1:8080: solo este ordenador (curl, pruebas)
 server/run.sh --lan    # 0.0.0.0:8080 y anuncia retrotv-server.local para que llegue la tele
+                       # (en macOS lo anuncia el sistema con dns-sd; en Linux, zeroconf)
 ```
 
 El primer arranque crea `server/.venv`, instala `requirements.txt` y copia `config/channels.example.json` a
@@ -83,6 +84,36 @@ El panel de QNAP ya usa el puerto 8080: aquí el servidor va en el **8090**, y l
 6. Cambia el puerto de los canales de red en el `channels.json` de la SD (`:8080` → `:8090`).
 
 Para cambiar la lista de canales del servidor: edita el `channels.json` del NAS y reinicia la aplicación.
+
+## En Internet (VPS)
+
+Para tener los canales de red sin ningún ordenador encendido en casa, o con la tele fuera de casa. Con `PAUTV_TOKEN`
+el servidor solo responde a las peticiones dirigidas a `<token>.<dominio>`. A todo lo demás le da un 404, salvo a
+`/health`.
+
+- **Por qué el token va en el nombre:** la tele solo guarda la URL del canal y repite su host en cada petición
+  (sesión, streams, guía), así que el firmware no cambia. El token son de 16 a 63 minúsculas o cifras
+  (`openssl rand -hex 16`), y el host entero no puede pasar de 63 caracteres.
+- **No cifra:** la tele no tiene TLS, así que el token viaja a la vista por HTTP y por DNS. Sirve para que nadie más
+  use tu FFmpeg, no protege de quien esté en el camino. Si se filtra, cámbialo en el servidor y en la SD.
+- **En España:** 3Cat y RTVE reparten por zona. Desde un servidor fuera de España, esos canales salen offline.
+- **Cerca:** la ventana TCP de la tele (5760 B) limita cada conexión a ventana/RTT, y el directo pide ~115 KB/s. Con
+  30 ms de RTT van ~190 KB/s; con 50 ms, justo. Mídelo desde la tele con el servidor ya arrancado:
+  `B 1 http://<token>.tv.<dominio>/api/bench` ([NETWORK_TUNING](../docs/NETWORK_TUNING.md)).
+- **Solo para ti:** dar estos canales a otros es redistribuirlos.
+
+1. DNS: un registro `A` para `*.tv.<dominio>` con la IP del VPS. En Cloudflare, sin proxy (nube gris): el proxy no
+   es para vídeo.
+2. En el VPS, con Docker, el repositorio y tu `server/config/channels.json`:
+   ```sh
+   docker build -f server/Dockerfile -t retrotv-server .
+   docker run -d --name retrotv --restart unless-stopped -p 80:8080 \
+     -e PAUTV_TOKEN=<token> -e PAUTV_ANNOUNCE=0 \
+     -v "$PWD/server/config/channels.json:/app/server/config/channels.json:ro" retrotv-server
+   ```
+3. Comprueba: `curl http://<token>.tv.<dominio>/api/channels` da la lista;
+   `curl http://otro.tv.<dominio>/api/channels`, `{"detail":"Not Found"}`.
+4. En el `channels.json` de la SD, los canales de red pasan a `http://<token>.tv.<dominio>/channel/<n>`.
 
 ## Por qué FastAPI
 

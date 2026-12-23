@@ -21,7 +21,7 @@ struct RemoteCommand {
 // A settings request, run by the App's loop (it owns the SD, the Wi-Fi and the settings).
 enum class ConfigOp : uint8_t {
   Info, WifiList, WifiAdd, WifiRemove, WifiScanStart, WifiScanResults,
-  DisplayGet, DisplaySet, ChannelsList, ChannelSet, Reboot, VoiceGet, VoiceSet,
+  DisplayGet, DisplaySet, ChannelsList, ChannelSet, Reboot, VoiceGet, VoiceSet, VoiceRecord,
 };
 struct ConfigRequest {
   ConfigOp op = ConfigOp::Info;
@@ -30,6 +30,7 @@ struct ConfigRequest {
   char password[65] = "";  // wiped as soon as it has been used
   int brightness = -1;
   int volume = -1;
+  int glow = -1;
   uint16_t number = 0;
   bool enabled = false;
   VoiceChange voice;
@@ -52,6 +53,10 @@ class WebRemote {
   bool begin();
   void announce(const char* ip);  // mDNS name and _http service, once the Wi-Fi is up
   bool announced() const { return announced_; }
+  // While the setup network is open: "/" is the setup page, every other address redirects to it (a
+  // phone's connectivity check then opens it by itself), and the Wi-Fi scan, the Wi-Fi add and the
+  // info need no pairing: joining the WPA2 network, whose password is on the TV's screen, is the proof.
+  void setSetupMode(bool on) { setup_ = on; }
 
   // Loop task.
   bool poll(RemoteCommand& command);
@@ -81,6 +86,7 @@ class WebRemote {
   static esp_err_t onChannel(httpd_req_t* req);
   static esp_err_t onLogo(httpd_req_t* req);
   static esp_err_t onGuide(httpd_req_t* req);
+  static esp_err_t onAnyOther(httpd_req_t* req);
   static esp_err_t queue(httpd_req_t* req, const RemoteCommand& command);
   static esp_err_t onPairStart(httpd_req_t* req);
   static esp_err_t onPair(httpd_req_t* req);
@@ -117,4 +123,5 @@ class WebRemote {
   Logo logos_[MAX_CHANNELS] = {};
   size_t logoCount_ = 0;
   bool announced_ = false;
+  std::atomic<bool> setup_{false};
 };

@@ -7,6 +7,8 @@
 #include <atomic>
 
 #include "config.h"
+#include "display/Glow.h"
+#include "media/Bug.h"
 #include "media/JpegFrameSplitter.h"
 #include "media/PlaybackClock.h"
 
@@ -43,6 +45,9 @@ class MediaPlayer {
   void setDither(bool on) { dither_ = on; }
   bool dither() const { return dither_.load(); }
   bool begin(DisplayManager& display, AudioManager& audio);
+  // The channel's bug, blended into the top-right corner of every frame; null for none. Set while
+  // stopped; the pointed-to image must outlive the programme.
+  void setBug(const Bug* bug) { bug_ = bug; }
 
   // audio may be null (silent programme: the wall clock paces the video); it is also ignored
   // when the codec is not ready, so a dead DAC never freezes the picture. False when a
@@ -55,6 +60,8 @@ class MediaPlayer {
   bool playing() const { return running_.load(); }
   // The video stream reached its end (the audio may still be draining).
   bool finished() const { return finished_.load(); }
+  // Average colour of the last decoded frame, 0xRRGGBB (black until this programme's first).
+  uint32_t glow() const { return glow_.load(); }
 
   // Prints the playback stats every MEDIA_STATS_PERIOD_MS while playing (PAUTV_DEBUG_STATS).
   void logStats(uint32_t nowMs);
@@ -102,12 +109,15 @@ class MediaPlayer {
   int frameW_ = 0;
   int frameH_ = 0;
   uint32_t blockWaitUs_ = 0;
+  GlowSum glowSum_;  // this frame's samples (video task)
+  std::atomic<uint32_t> glow_{0};
 
   // Monotonic counters (see PlaybackCounters).
   std::atomic<uint32_t> shown_{0};
   std::atomic<uint32_t> dropped_{0};
   std::atomic<uint32_t> badFrames_{0};
   std::atomic<uint32_t> decodeUs_{0};
+  const Bug* bug_ = nullptr;
   bool dithering_ = false;  // this frame's mode (video task only)
   std::atomic<bool> dither_{VIDEO_DITHER_DEFAULT};  // RGB888 -> RGB565 with an ordered dither
   std::atomic<uint32_t> decoded_{0};

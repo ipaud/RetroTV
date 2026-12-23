@@ -83,6 +83,17 @@ void App::loadChannels() {
 const Channel* App::tunedChannel() const { return testTune_ ? &testChannel_ : channels_.current(); }
 
 void App::startProgramme() {
+  if (setupFirst_) {  // once: the first screen of a TV with no Wi-Fi; any zap goes on to the channels
+    setupFirst_ = false;
+    if (wifi_.setupActive()) {
+      PLOG("CHANNEL", "no Wi-Fi saved: setup QR first");
+      modeSinceMs_ = millis();
+      playMode_ = PlayMode::RemoteQr;
+      remoteQrShown_ = false;
+      publishRemoteQr();
+      return;
+    }
+  }
   const Channel* ch = tunedChannel();
   if (ch == nullptr) ch = channels_.selectOrFirst(settings_.lastChannel());
   if (ch == nullptr) {
@@ -103,6 +114,15 @@ void App::startProgramme() {
       if (strcmp(ch->source, INTERNAL_MESSAGES) == 0) {
         PLOG("CHANNEL", "CH%02u %s: messages", ch->number, ch->name);
         startMessages();
+        return;
+      }
+      if (strcmp(ch->source, INTERNAL_RANDOM) == 0) {
+        const char* reason = "";
+        if (playRandom(reason) || (recoverSd() && playRandom(reason))) {
+          playMode_ = PlayMode::Video;
+          return;
+        }
+        showNoSignal(reason, true);
         return;
       }
       if (strcmp(ch->source, INTERNAL_REMOTE_QR) == 0) {
@@ -178,6 +198,34 @@ bool App::playLocal(const Channel& ch, const char*& reason) {
   if (!startLocalPlayer()) return false;
   PLOG("CHANNEL", "CH%02u %s: %s%s", ch.number, ch.name, path, audioFile_ ? "" : " (no audio)");
   return true;
+}
+
+// ALEATORIO: an episode of a series picked at random (ChannelManager::pickRandomSeries), from its start;
+// when it ends, startProgramme() picks again. A series without episodes gives its turn to another.
+bool App::playRandom(const char*& reason) {
+  if (!storage_.ensureMounted()) {
+    reason = "NO SD CARD";
+    return false;
+  }
+  advanceEpisode_ = false;
+  reason = "NO EPISODES";
+  for (size_t tries = 0; tries < channels_.count(); ++tries) {
+    const int pick = channels_.pickRandomSeries(esp_random(), randomSeries_);
+    if (pick < 0) return false;
+    randomSeries_ = pick;
+    const Channel& series = channels_.at(static_cast<size_t>(pick));
+    const size_t count = storage_.countEpisodes(series.source);
+    if (count == 0) continue;
+    char path[MEDIA_PATH_MAX];
+    if (!storage_.episodePath(series.source, esp_random() % count, path, sizeof(path)) || !openMedia(path)) {
+      reason = "FILE ERROR";
+      return false;
+    }
+    if (!startLocalPlayer()) return false;
+    PLOG("CHANNEL", "random: %s, %s%s", series.name, path, audioFile_ ? "" : " (no audio)");
+    return true;
+  }
+  return false;
 }
 
 // Tuning in lands where the programme is right now (UTC now modulo programme length); an
@@ -354,6 +402,9 @@ bool App::stopProgramme() {
 bool App::startPlayer(Stream* video, Stream* audio, uint8_t fps) {
   ui_.publish(UiState(Screen::Video));
   shownAtStart_ = player_.counters().shown;
+  const Channel* tuned = tunedChannel();
+  bug_.load(storage_, tuned != nullptr ? tuned->bug : "");  // the player is stopped here
+  player_.setBug(bug_.get());
   if (player_.start(video, audio, fps)) return true;
   fail("MEDIA STUCK", "PRESS RESET");
   return false;
@@ -657,7 +708,8 @@ void App::showChannelOsd() {
   OsdState o;
   o.visible = true;
   snprintf(o.title, sizeof(o.title), "CH %02u", ch->number);
-  snprintf(o.subtitle, sizeof(o.subtitle), "%s", ch->name);
+  const bool random = ch->type == ChannelType::Internal && strcmp(ch->source, INTERNAL_RANDOM) == 0 && randomSeries_ >= 0;
+  snprintf(o.subtitle, sizeof(o.subtitle), "%s", random ? channels_.at(static_cast<size_t>(randomSeries_)).name : ch->name);
   fillOsdStatus(o);
   snprintf(osdClock_, sizeof(osdClock_), "%s", o.clock);
   publishOsd(o, osdPinned_ ? 0 : OSD_CHANNEL_MS);
@@ -699,10 +751,14 @@ void App::hideOsd() {
 }
 
 // The web remote's QR channel. The code carries the IP, not retrotv.local: some Android
-// phones do not resolve .local names.
+// phones do not resolve .local names. With no Wi-Fi it carries the setup network instead (a QR
+// the phone camera offers to join), and the page that opens by itself does the rest.
 void App::publishRemoteQr() {
   char url[sizeof(remoteQrUrl_)] = "";
-  if (wifi_.online()) {
+  const bool setup = wifi_.setupActive() && !wifi_.online();
+  if (setup) {
+    snprintf(url, sizeof(url), "%s", wifi_.setupQr());
+  } else if (wifi_.online()) {
     char ip[16];
     wifi_.ipString(ip, sizeof(ip));
     snprintf(url, sizeof(url), "http://%s/", ip);
@@ -711,7 +767,11 @@ void App::publishRemoteQr() {
   remoteQrShown_ = true;
   snprintf(remoteQrUrl_, sizeof(remoteQrUrl_), "%s", url);
   UiState s(Screen::RemoteQr, url);
-  if (url[0] != '\0') {
+  if (setup) {
+    s.addLine("ESCANEA PARA UNIRTE  CLAVE %s", wifi_.setupPassword());
+    s.addLine("%s", wifi_.setupSsid());
+    s.addLine("Luego se abre sola. Si no: 192.168.4.1");
+  } else if (url[0] != '\0') {
     s.addLine("ESCANEA PARA ABRIR EL MANDO");
     s.addLine("%.*s", static_cast<int>(strlen(url) - 1), url);  // without the trailing slash
     s.addLine("o http://retrotv.local");

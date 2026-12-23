@@ -1,16 +1,22 @@
 {
   "channels": [
-    { "id": "demo", "number": 1, "name": "RETROTV DEMO", "type": "local",
-      "source": "/retrotv/media/demo/demo.mjpeg", "enabled": true },
-    { "id": "channel01", "number": 2, "name": "CANAL 1", "type": "local",
-      "source": "/retrotv/media/channel01", "enabled": true },
-    { "id": "channel02", "number": 3, "name": "CANAL 2", "type": "local",
-      "source": "/retrotv/media/channel02", "enabled": true },
-    { "id": "teletext", "number": 8, "name": "TELETEXT", "type": "internal",
+    { "id": "teletext", "number": 0, "name": "TELETEXT", "type": "internal",
       "source": "teletext", "enabled": true },
-    { "id": "testcard", "number": 9, "name": "CARTA DE AJUSTE", "type": "internal",
+    { "id": "canal00", "number": 1, "name": "COMO FUNCIONA", "type": "local",
+      "source": "/retrotv/media/channel00", "enabled": false },
+    { "id": "super8", "number": 2, "name": "SUPER8", "type": "local",
+      "source": "/retrotv/media/super8", "enabled": false, "bug": "super8" },
+    { "id": "demo", "number": 3, "name": "RETROTV DEMO", "type": "local",
+      "source": "/retrotv/media/demo/demo.mjpeg", "enabled": true },
+    { "id": "channel01", "number": 5, "name": "CANAL 1", "type": "local",
+      "source": "/retrotv/media/channel01", "enabled": true },
+    { "id": "channel02", "number": 6, "name": "CANAL 2", "type": "local",
+      "source": "/retrotv/media/channel02", "enabled": true },
+    { "id": "aleatorio", "number": 7, "name": "ALEATORIO", "type": "internal",
+      "source": "random", "enabled": true },
+    { "id": "testcard", "number": 8, "name": "CARTA DE AJUSTE", "type": "internal",
       "source": "testcard", "enabled": true },
-    { "id": "remote", "number": 10, "name": "RETROTV REMOTE", "type": "remote",
+    { "id": "remote", "number": 9, "name": "RETROTV REMOTE", "type": "remote",
       "source": "http://retrotv-server.local:8080/channel/1", "enabled": false }
   ]
 }

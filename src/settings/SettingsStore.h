@@ -16,10 +16,12 @@ class SettingsStore {
   uint8_t volume() const { return current_.volume; }
   uint16_t lastChannel() const { return current_.lastChannel; }
   uint8_t brightness() const { return current_.brightness; }
+  bool glow() const { return current_.glow; }  // AJUSTES > LUZ TUBO: the LED behind the board follows the picture
 
   void setVolume(uint8_t v);
   void setLastChannel(uint16_t number);
   void setBrightness(uint8_t percent);
+  void setGlow(bool on);
 
 #if PAUTV_MIC_ENABLED  // RETROTV Voice (AJUSTES > VOZ)
   bool micOn() const { return current_.micOn; }
@@ -47,6 +49,7 @@ class SettingsStore {
     uint8_t volume;
     uint16_t lastChannel;
     uint8_t brightness;
+    bool glow;
 #if PAUTV_MIC_ENABLED
     bool micOn;
     bool clapOn;

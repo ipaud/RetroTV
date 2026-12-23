@@ -3,6 +3,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <DNSServer.h>
+
+#include "network/SetupAp.h"
 #include "network/WifiNetworks.h"
 
 class StorageManager;
@@ -47,7 +50,19 @@ class WifiManager {
   // JSON {"done": bool, "networks": [{"ssid", "rssi", "secure", "known"}]}; 0 when it does not fit.
   size_t userScanJson(char* out, size_t cap);
 
+  // First-time setup network: with no network saved (or offline for long) the TV opens its own
+  // WPA2 network, RETROTV-XXXX, with a random password, and answers every DNS name with its own
+  // address so a phone opens the setup page by itself. It closes WIFI_SETUP_GRACE_MS after the TV
+  // joins a network. stopSetupAp(true) keeps it from coming back (standby).
+  bool setupActive() const { return apActive_; }
+  const char* setupSsid() const { return apSsid_; }
+  const char* setupPassword() const { return apPassword_; }
+  const char* setupQr() const { return apQr_; }
+  void stopSetupAp(bool forever = false);
+
  private:
+  void loopSetupAp(uint32_t nowMs);
+  void startSetupAp();
   void startRound(uint32_t firstTimeoutMs);
   bool startScanWhenReady();
   void finishScan(int found);
@@ -71,4 +86,11 @@ class WifiManager {
   uint32_t attemptStartMs_ = 0;
   uint32_t attemptTimeoutMs_ = 0;
   uint32_t offlineSinceMs_ = 0;
+  DNSServer dns_;
+  bool apActive_ = false;
+  bool apForbidden_ = false;
+  uint32_t apCloseAtMs_ = 0;  // 0 = not closing; set once the TV is online
+  char apSsid_[SETUP_SSID_CAP] = "";
+  char apPassword_[SETUP_PASSWORD_LEN + 1] = "";
+  char apQr_[SETUP_QR_CAP] = "";
 };

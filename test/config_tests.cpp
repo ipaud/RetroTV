@@ -58,13 +58,17 @@ static void testBodies() {
   CHECK(parseWifiAdd(open, strlen(open), ssid, pass) && pass[0] == '\0');
   CHECK(!parseWifiAdd("not json", 8, ssid, pass));
 
-  int brightness = 0, volume = 0;
+  int brightness = 0, volume = 0, glow = 0;
   const char* disp = R"({"brightness": 70})";
-  CHECK(parseDisplay(disp, strlen(disp), brightness, volume) && brightness == 70 && volume == -1);
+  CHECK(parseDisplay(disp, strlen(disp), brightness, volume, glow) && brightness == 70 && volume == -1 && glow == -1);
   const char* bad = R"({"brightness": 5, "volume": 50})";
-  CHECK(!parseDisplay(bad, strlen(bad), brightness, volume));  // brightness below 10
+  CHECK(!parseDisplay(bad, strlen(bad), brightness, volume, glow));  // brightness below 10
   const char* vol = R"({"volume": 0})";
-  CHECK(parseDisplay(vol, strlen(vol), brightness, volume) && volume == 0 && brightness == -1);
+  CHECK(parseDisplay(vol, strlen(vol), brightness, volume, glow) && volume == 0 && brightness == -1);
+  const char* glowOff = R"({"glow": false})";
+  CHECK(parseDisplay(glowOff, strlen(glowOff), brightness, volume, glow) && glow == 0 && brightness == -1);
+  const char* glowNumber = R"({"glow": 1})";
+  CHECK(!parseDisplay(glowNumber, strlen(glowNumber), brightness, volume, glow));  // only true / false
 
   uint16_t n = 0;
   bool enabled = true;
@@ -155,6 +159,10 @@ static void testVoiceBodies() {
   CHECK(writeVoiceJson(c, out, sizeof(out)) > 0 &&
         strcmp(out, R"({"available":true,"mic":true,"claps":true,"sensitivity":60,"standby":"deep","standby_fixed":true,"led":true})") == 0);
   CHECK(writeVoiceJson(c, out, 20) == 0);  // never a cut-off JSON
+  VoiceConfig rec;  // a recorder build: the phone gets its button
+  rec.available = true;
+  rec.recorder = true;
+  CHECK(writeVoiceJson(rec, out, sizeof(out)) > 0 && strstr(out, R"("recorder":true)") != nullptr);
   // The _ww builds: the two wake words, each on its own.
   const char* ww = R"({"hola_esp": false, "hey_retro": true})";
   CHECK(parseVoice(ww, strlen(ww), v) && v.holaEsp == 0 && v.heyRetro == 1 && v.mic == -1 && v.led == -1);

@@ -78,18 +78,21 @@ tercio más de espacio.
 | Campo | Obligatorio | Notas |
 |---|---|---|
 | `id` | sí | texto, hasta 23 caracteres |
-| `number` | sí | 0–999, sin repetir; el zapeo sigue este orden y se salta los huecos (el 0 va antes del 1: sirve para un tutorial) |
+| `number` | sí | 0–999, sin repetir; el zapeo sigue este orden y se salta los huecos (el 0 va antes del 1) |
 | `name` | sí | se muestra en el OSD en mayúsculas y sin acentos (la fuente de 8 bits no los tiene: "Bola de Drac" → `BOLA DE DRAC`) |
 | `type` | sí | `local`, `internal`, `remote` (por red, desde RETROTV Server); `hls-proxy`, `tunarr` y `stream` se reconocen pero muestran NO SIGNAL "V0.2" |
-| `source` | sí | `local`: un `.mjpeg` o una **carpeta**: con índices, sus capítulos en orden de nombre y **en emisión**; sin ellos, un capítulo al azar desde el principio. `internal`: `testcard` (carta de ajuste), `teletext` o `mando` (un QR para abrir el mando web). `remote`: `http://<servidor>:8080/channel/<n>` |
+| `source` | sí | `local`: un `.mjpeg` o una **carpeta**: con índices, sus capítulos en orden de nombre y **en emisión**; sin ellos, un capítulo al azar desde el principio. `internal`: `testcard` (carta de ajuste), `teletext`, `mando` (un QR para abrir el mando web) o `random` (ALEATORIO: un capítulo al azar de una serie al azar de la tarjeta, desde el principio, y al acabar otro; cuentan los canales `local` de carpeta activados, no el 0, ni el tutorial (`/retrotv/media/channel00`), ni los de un solo archivo; el OSD dice qué serie es). `remote`: `http://<servidor>:8080/channel/<n>` |
 | `enabled` | no | `true` por defecto; los desactivados se saltan al hacer zapeo |
+| `bug` | no | la **mosca** del canal: el nombre de `/retrotv/logos/<nombre>.bug`, un logo pequeño que la tele mezcla en la esquina superior derecha de la imagen mientras se ve (a un 70 %, a 8 px del borde de la imagen, no de la pantalla). Se crea con `tools/make_bug.py logo.png <nombre> <carpeta> [--width 64]`; el PNG, con fondo transparente. Vale para locales y remotos, y sale también sobre las cortinillas. Sin el campo, o sin el archivo, el canal sale sin mosca (el log dice `[BUG] ... not on the card`) |
 
 - **Entradas inválidas:** se ignoran y el log dice cuál y por qué (`[CHANNEL] 2 entries skipped, first: #3: unknown type`).
 - **Sin ningún canal válido, o sin SD:** error en pantalla durante 5 s y la tele sigue con la carta de ajuste.
 - **Si un canal falla** (carpeta vacía, archivo roto): NO SIGNAL durante 3 s y pasa solo al siguiente.
 - **Memoria:** el último canal y el volumen se recuerdan tras apagar.
 
-**Un canal 0 de bienvenida.** El 0 va antes del 1, así que sirve para un vídeo que explique la tele, en bucle como
+**El orden de fábrica:** **0** el teletexto, **1** COMO FUNCIONA (el vídeo de bienvenida, carpeta `channel00`), **2** SUPER8 (películas, con su mosca y cortinillas, `tools/super8_playlist.py`), **3** la demo (la que abre el primer arranque), las series de la tarjeta **desde el 5** (CANAL 1 y CANAL 2 de fábrica), y detrás ALEATORIO, la carta de ajuste y el canal del servidor. El 1 y el 2 vienen desactivados porque el repositorio no trae su contenido. RETROTV Importar numera cada serie nueva detrás de la última local, en el primer número libre.
+
+**Un canal de bienvenida.** Un vídeo que explique la tele, en bucle como
 cualquier otro canal. El de este proyecto es propio y no viene en el repositorio:
 
 <p align="center">
@@ -153,7 +156,7 @@ canales en directo salen de la guía del servidor.
 
 ## Canales por red (RETROTV Server)
 
-Un canal `remote` llega por Wi-Fi desde **RETROTV Server**, un servidor en el ordenador de casa o en un NAS
+Un canal `remote` llega por Wi-Fi desde **RETROTV Server**, un servidor en el ordenador de casa, en un NAS o en un VPS
 (`server/`, Python + FastAPI, también en Docker). La tele no sabe qué hay detrás: para ella es una URL, y el servidor le
 da vídeo y audio en su formato, que reproduce el mismo `MediaPlayer` que lee de la SD.
 - **Qué emite el servidor:** archivos ya convertidos y **directos**: un HLS público cualquiera, canales de **3Cat**
@@ -223,6 +226,22 @@ solo usa **2.4 GHz**.
 > [!WARNING]
 > La contraseña queda en **texto plano** en ambos casos: en la SD, legible por cualquiera que la meta en un
 > ordenador, y dentro del firmware si se usa `secrets.h`. Usa una red de invitados si eso te preocupa.
+
+### Primer arranque sin Wi-Fi
+
+Sin ninguna red guardada, la tele abre su propia red, `RETROTV-XXXX` (las cuatro últimas cifras de su MAC), con
+contraseña WPA2 aleatoria. Esto es lo que ve quien recibe una tele nueva:
+
+1. La primera pantalla es un **QR** con el nombre y la clave de esa red (también escritos). La cámara del móvil
+   ofrece unirse. Si no, se busca `RETROTV-XXXX` en los ajustes Wi-Fi y se escribe la clave.
+2. El móvil abre solo la página de configuración (como en un Wi-Fi de hotel); si no, `http://192.168.4.1`.
+3. La página busca las redes de 2,4 GHz. Se elige la de casa, se escribe su contraseña y se pulsa Conectar.
+4. La tele se conecta y lo guarda en `wifi.json`. La página dice «¡Listo!» (o por qué falla: contraseña, red de
+   5 GHz). A los 20 s de conectar, la red `RETROTV-XXXX` se cierra y el móvil vuelve a su Wi-Fi.
+
+Cualquier zapeo sale de esa pantalla hacia los canales de la SD; el QR sigue en el canal del mando mientras la red de
+configuración esté abierta. La red de configuración **vuelve a abrirse** si la tele pasa 3 minutos sin conectar (un router
+nuevo, una mudanza) y se cierra al apagar. Con la SD sin montar no se puede guardar la red.
 
 **Ajustes guardados:** el volumen, el último canal y el brillo se guardan en NVS (flash interna) cuando llevan 4 s sin
 cambiar, para no desgastar la flash con el zapeo. Al reiniciar se recuperan.

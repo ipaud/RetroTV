@@ -199,7 +199,7 @@ microWakeWord son de uso no comercial: el modelo resultante sería de uso person
 
 ## «Hey Retro»: el modelo propio (fase 2, en curso)
 
-Se entrena en el Mac, fuera del repo (`~/Desktop/DEV/heyretro-train`): dos entornos de Python (generador de
+Se entrena en el Mac, fuera del repo (en una carpeta aparte, `heyretro-train`): dos entornos de Python (generador de
 voces Piper y microWakeWord, TensorFlow 2.21, `datasets<4`, `pymicro-features` 2.0.2), unos 30 GB de datos.
 El modelo resultante (`standby/models/heyretro.tflite`) **no entra en Git**: sus datos de entrenamiento son
 de uso no comercial. Sin él, la app de standby compila igual (`standby/model_placeholder.py` pone un archivo

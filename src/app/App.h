@@ -5,6 +5,7 @@
 #include "channels/ChannelManager.h"
 #include "channels/ChannelSchedule.h"
 #include "channels/ScheduleBuilder.h"
+#include "media/BugImage.h"
 #include "diagnostics/Diagnostics.h"
 #include "display/DisplayManager.h"
 #include "input/Buttons.h"
@@ -44,6 +45,7 @@ class App {
   enum class SettingsItem : uint8_t {
     Wifi,
     Brightness,
+    Glow,  // LUZ TUBO
     Volume,
 #if PAUTV_MIC_ENABLED
     Voice,  // AJUSTES > VOZ
@@ -94,6 +96,7 @@ class App {
   bool stopProgramme();
   bool playLocal(const Channel& ch, const char*& reason);
   bool playOnAir(const Channel& ch, const ChannelSchedule& schedule, const char*& reason);
+  bool playRandom(const char*& reason);
   void playRemote(const Channel& ch, bool retry);
   void updateTuning(uint32_t nowMs);
   void remoteFailed(const char* reason, bool fromStart);
@@ -106,12 +109,16 @@ class App {
   void enterStandby(bool voiceAllowed = true);  // a flat battery passes false: always deep sleep
   void powerDown(bool keepWifi = false);        // the CRT goes off; screen, Wi-Fi (unless kept), speaker, LED off
   [[noreturn]] void remoteStandby();            // button-less without claps: Wi-Fi on, the web remote switches it on
-  [[noreturn]] void deepSleep();                // AHORRO MAXIMO: only a key wakes the TV (button-less: also a timer)
+  [[noreturn]] void deepSleep();                // AHORRO MAXIMO: a key or a touch wakes it (neither: a timer)
   [[noreturn]] void sleepUntilWoken();          // the sleep itself, pins already latched off
+  bool breatheWhileCharging(uint32_t mv);       // button-less, flat, a cable in: true once it may switch on
+  // A key or the touch screen (FNK0104B) can wake a deep sleep: off may be AHORRO MAX.
+  bool handWakes() const { return PAUTV_HAS_KEYS || PAUTV_POWER_BTN_PIN >= 0 || touch_.present(); }
   void startLive();
   bool startIntro();
   void finishIntro();
   void blinkLed();
+  void updateGlow();
   bool startPlayer(Stream* video, Stream* audio, uint8_t fps);
   const Channel* tunedChannel() const;
   void showNoSignal(const char* reason, bool autoSkip);
@@ -212,6 +219,7 @@ class App {
   WifiManager wifi_;
   AudioManager audio_;
   MediaPlayer player_;
+  BugImage bug_;  // the tuned channel's mosca, loaded in startPlayer
   RemoteSource remote_;
   WebRemote web_;
   uint64_t logoMask_ = 0;     // channels with a logo for the web remote (bit = channel index)
@@ -246,9 +254,12 @@ class App {
   bool autoSkip_ = false;      // NO SIGNAL from a broken channel: zap on after a while
   uint8_t failedInARow_ = 0;   // stops auto-skipping when every channel is broken
   int32_t lastEpisode_ = -1;   // folder channels never repeat the episode that just ended
+  int randomSeries_ = -1;      // ALEATORIO: the channel index of the series on screen (its OSD names it)
   uint32_t sdRemountWindowMs_ = 0;  // recoverSd: remounts in the current window
   uint8_t sdRemounts_ = 0;
   uint32_t ledBlinkUntilMs_ = 0;  // front LED off until then (0 = on)
+  GlowFade glow_;                  // the WS2812 behind the board (updateGlow)
+  uint32_t glowShown_ = UINT32_MAX;  // last colour sent; none yet, so the first tick clears a stale one
   bool introPlaying_ = false;       // the power-on video, during BOOT
   BatteryMonitor battery_;
   uint32_t batteryReadMs_ = 0;
@@ -263,7 +274,8 @@ class App {
   size_t currentEpisode_ = 0;
   bool advanceEpisode_ = false;  // the episode ended: play the next one from its start
   uint32_t testCardPublishedMs_ = 0;
-  char remoteQrUrl_[32] = "";  // what the QR channel shows; republished when the address changes
+  char remoteQrUrl_[SETUP_QR_CAP] = "";  // what the QR channel shows (the remote's address, or the setup network's); republished when it changes
+  bool setupFirst_ = false;  // booted with no Wi-Fi saved: the first programme is the setup QR
   bool remoteQrShown_ = false;
   uint32_t shownAtStart_ = 0;  // frames on screen when the programme started
 

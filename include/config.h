@@ -24,6 +24,11 @@ constexpr uint8_t BACKLIGHT_PWM_CHANNEL = 0;
 constexpr uint32_t BACKLIGHT_PWM_HZ = 5000;
 constexpr uint8_t BACKLIGHT_PWM_BITS = 8;
 
+// The board's WS2812 lights the inside of the case with the picture's colour (display/Glow.h).
+constexpr uint8_t GLOW_MAX_LEVEL = 255;  // a white frame at 100 % brightness; scaled with BRILLO. 0 = no glow
+constexpr int GLOW_SAMPLE_STEP = 8;      // every 8th pixel of every 8th row: 1200 samples a frame
+constexpr int GLOW_EASE_DIV = 16;        // 1/16 of the way per 10 ms loop: a cut settles in ~160 ms
+
 // --- Boot sequence --------------------------------------------------------------------------
 constexpr uint32_t BOOT_SCREEN_MS = 1500;
 constexpr uint32_t BOOT_DIAG_MS = 3000;
@@ -47,6 +52,10 @@ constexpr uint32_t LED_HEARTBEAT_MS = 4000;        // STANDBY WI-FI: a heartbeat
 constexpr uint32_t LED_HEARTBEAT_ON_MS = 60;       // ...this short (longer than the standby loop's 50 ms)
 constexpr uint32_t LED_LOW_BATTERY_MS = 10000;     // battery low in standby: a double flash this often...
 constexpr uint32_t LED_LOW_FLASH_MS = 100;         // ...of two flashes this long
+constexpr uint32_t LED_BREATH_MS = 4000;           // charging with the TV off: the LED breathes, one breath this long...
+constexpr uint32_t LED_BREATH_STEP_MS = 20;        // ...redrawn this often while it waits for a flat cell
+constexpr uint8_t LED_PWM_CHANNEL = 2;             // its PWM (LEDC timer 1; the backlight has channel 0, timer 0)
+constexpr uint32_t LED_PWM_HZ = 5000;
 constexpr uint32_t BATTERY_READ_MS = 5000;         // the LiPo voltage, smoothed over readings (power/Battery.h)
 constexpr uint32_t BATTERY_WARNING_MS = 5000;      // "BATERIA 14%": big, centred, blinking
 constexpr uint32_t BATTERY_EMPTY_NOTICE_MS = 5000; // "BATERIA AGOTADA" the same way, then standby
@@ -56,15 +65,27 @@ constexpr uint32_t BATTERY_CHARGE_NOTICE_MS = 3000; // "CARGANDO" when the cable
 #ifndef PAUTV_HAS_KEYS
 #define PAUTV_HAS_KEYS 1
 #endif
-constexpr uint32_t FLAT_CHECK_S = 300;          // button-less, flat battery: wake every 5 min to see if it charges...
+// The one-button case: a push button to GND on this GPIO switches the TV on and off (-1: none). It may
+// share the I2C SDA line (16, the I2C connector's IO16): SDA is open drain with a 4.7K pull-up, so a press
+// only stalls the bus while held; the TV acts on release and boots the bus once it is let go.
+#ifndef PAUTV_POWER_BTN_PIN
+#define PAUTV_POWER_BTN_PIN -1
+#endif
+constexpr uint32_t FLAT_CHECK_S = 60;           // button-less, flat battery: wake every minute to see if it charges...
 constexpr uint32_t FLAT_RESUME_MV = 3700;       // ...and switch on from this reading (USB in reads ~4.1 V)
+// Between those wakes, a cable going in lifts the reading this much (charge current through the cell's
+// resistance); a resting cell recovers only a few mV a minute. Then the TV stays awake, breathing.
+constexpr uint32_t FLAT_PLUG_STEP_MV = 30;
+constexpr uint32_t FLAT_CLIMB_MS = 15 * 60 * 1000;  // awake and breathing, the reading must climb FLAT_CLIMB_MV
+constexpr uint32_t FLAT_CLIMB_MV = 8;               // this often, or it was no charger (3000 mAh at ~300 mA: ~15 mV)
 constexpr uint32_t NO_OFF_NOTICE_MS = 3000;     // button-less: "NO SE APAGA" when off could never be undone
 constexpr uint32_t REMOTE_STANDBY_POLL_MS = 50; // remote standby: how often the web remote's orders are read
 constexpr uint32_t REMOTE_STANDBY_CPU_MHZ = 80; // the lowest speed the Wi-Fi works at
-// Capacitive touch (FNK0104B only): tap / swipe / hold, in screen pixels.
+// Capacitive touch (FNK0104B only): tap / swipe / hold / pinch, in screen pixels.
 constexpr int TOUCH_TAP_MAX_PX = 15;
 constexpr int TOUCH_SWIPE_MIN_PX = 40;
 constexpr uint32_t TOUCH_LONG_PRESS_MS = 800;
+constexpr int TOUCH_PINCH_MIN_PX = 60;        // two fingers closing (|dx| + |dy|): off
 constexpr uint32_t TOUCH_POLL_MS = 20;        // 50 Hz register poll
 constexpr uint32_t TOUCH_RESET_PULSE_MS = 10;
 
@@ -80,13 +101,18 @@ constexpr size_t JSON_FILE_MAX_BYTES = 8192;       // channels.json / wifi.json
 constexpr uint32_t SETTINGS_SAVE_DELAY_MS = 4000;
 constexpr uint8_t VOLUME_DEFAULT = 50;
 constexpr uint8_t VOLUME_STEP = 5;
-constexpr uint16_t CHANNEL_DEFAULT = 1;
+constexpr uint16_t CHANNEL_DEFAULT = 3;  // the first boot opens RETROTV DEMO (1 is the teletext, 2 ALEATORIO)
 
 // --- Wi-Fi and clock -------------------------------------------------------------------------
 // Never blocks: the first attempt runs behind the boot and diagnostics screens.
 constexpr uint32_t PAUTV_WIFI_FIRST_TIMEOUT_MS = 8000;  // then LOCAL MODE at once (6 s timed out on the real router)
 constexpr uint32_t WIFI_ATTEMPT_TIMEOUT_MS = 10000;     // background retries
 constexpr uint32_t WIFI_RETRY_INTERVAL_MS = 60000;
+// First-time setup network (RETROTV-XXXX): up from the start with no network saved, and after this long
+// offline (a new router, a move). It stays WIFI_SETUP_GRACE_MS after the TV joins one, so the phone's page
+// can read the result.
+constexpr uint32_t WIFI_SETUP_AFTER_OFFLINE_MS = 3 * 60 * 1000;
+constexpr uint32_t WIFI_SETUP_GRACE_MS = 20000;
 constexpr const char* PAUTV_HOSTNAME = "retrotv";  // the name the router lists
 constexpr const char* PAUTV_TZ = "CET-1CEST,M3.5.0,M10.5.0/3";  // Spain (peninsula)
 constexpr const char* NTP_SERVER_1 = "pool.ntp.org";
@@ -267,6 +293,8 @@ constexpr uint32_t OSD_CHANNEL_MS = 1500;
 constexpr uint32_t ALERT_BLINK_ON_MS = 700;     // an alert OSD (battery) blinks slowly: shown...
 constexpr uint32_t ALERT_BLINK_OFF_MS = 500;    // ...then hidden
 constexpr uint32_t OSD_VOLUME_MS = 1000;
+constexpr int BUG_MARGIN_PX = 8;       // a channel's bug (mosca): this far from the top-right corner of the picture...
+constexpr uint8_t BUG_OPACITY = 180;   // ...at about 70 % of its own alpha
 constexpr uint32_t STARTUP_ERROR_MS = 5000;      // SD / channels.json problem, then fallback
 constexpr uint32_t SETTINGS_REFRESH_MS = 1000;   // live Wi-Fi line in the settings menu
 constexpr uint32_t TELETEXT_PAGE_MS = 12000;     // teletext pages turn by themselves...

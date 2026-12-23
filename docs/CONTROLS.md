@@ -21,19 +21,26 @@ placa se han probado BOOT, el mando web y el puerto serie, que dan las mismas ó
 
 Con la placa suelta, BOOT: clic = canal siguiente, doble clic = anterior, mantener = ajustes (probado en la placa).
 
-| Táctil | Toque | ← | → | ↑ | ↓ | Mantener 0.8 s |
-|---|---|---|---|---|---|---|
-| Evento | OSD fijo sí/no | Canal anterior | Canal siguiente | Volumen + | Volumen − | Ajustes |
+| Táctil | Toque | ← | → | ↑ | ↓ | Mantener 0.8 s | Pellizco |
+|---|---|---|---|---|---|---|---|
+| Evento | OSD fijo sí/no | Canal anterior | Canal siguiente | Volumen + | Volumen − | Ajustes | **Apagar** |
+
+El pellizco es el de alejar en un móvil: dos dedos que se juntan sobre la pantalla, como la imagen del CRT al
+recogerse. Cuenta al levantar los dedos, si se han acercado al menos a la mitad y unos 60 px
+(`TOUCH_PINCH_MIN_PX`); con dos dedos en la pantalla no hay toque, deslizamiento ni ajustes. Con la tele apagada,
+**tocar la pantalla la enciende**, desde cualquier reposo (el pin INT del táctil, GPIO17, despierta el chip). Todo
+esto está probado en una FNK0104B desde AHORRO MAX, STANDBY VOZ y STANDBY WI-FI (T3.11–T3.13, a ojo, 2026-10-19).
 
 - **Encender y apagar** (con batería): mantener **CH− 2 s** (o ⏻ en el mando web) apaga la tele: la imagen se recoge
   en la línea del CRT, se apagan pantalla, sonido, Wi-Fi y LED, y el chip se duerme. **Cualquier tecla** (o BOOT) la
-  vuelve a encender: arranque normal, con la intro y el último canal. Dormida no tiene Wi-Fi: el mando web no la
+  vuelve a encender (con táctil, también un toque en la pantalla): arranque normal, con la intro y el último canal. Dormida no tiene Wi-Fi: el mando web no la
   enciende. La tecla con la que se enciende no cuenta como orden. Probado en la placa con el mando web, el puerto
   serie y BOOT; con las teclas montadas, pendiente.
 - **Otros apagados:** con el firmware `voice`, AJUSTES → VOZ → APAGADO elige entre este reposo (AHORRO MAX) y
-  STANDBY VOZ, que escucha palmadas. La carcasa sin botones (`voice_nokeys`) al apagarla nunca entra en el reposo
-  profundo: apaga a STANDBY VOZ o, si no puede escuchar, a STANDBY WI-FI, de donde la saca el mando web
-  ([HARDWARE.md](HARDWARE.md#integración-física-en-la-carcasa)).
+  STANDBY VOZ, que escucha palmadas. La carcasa sin botones (`voice_nokeys`) con una FNK0104A al apagarla nunca entra
+  en el reposo profundo: apaga a STANDBY VOZ o, si no puede escuchar, a STANDBY WI-FI, de donde la saca el mando web
+  ([HARDWARE.md](HARDWARE.md#integración-física-en-la-carcasa)). Con una FNK0104B el toque hace de tecla: APAGADO
+  vuelve a elegir entre AHORRO MAX y STANDBY VOZ, como con teclas.
 - **Batería:** la barra del canal enseña una pila con el porcentaje junto a la Wi-Fi, y el mando web `BAT 78%`. Al
   bajar del 15 % sale "BATERIA / QUEDA POCA CARGA" y al 5 % "CONECTA EL USB-C" (una vez por nivel). Se carga por el
   USB-C de la placa (TP4054, ~300 mA nominales: unas 10–11 h estimadas de vacía a llena); enchufada, la tele funciona
@@ -59,10 +66,14 @@ Con la placa suelta, BOOT: clic = canal siguiente, doble clic = anterior, manten
   mientras la tele funciona y apagado un instante con cada orden, como el piloto de una tele de los 90. Destella con
   cada palmada en STANDBY VOZ, se enciende al instante al despertar, parpadea a 2 Hz mientras graba, da un latido cada
   4 s en STANDBY WI-FI y un doble destello cada 10 s con la batería baja en standby. Probado en la placa (T19.3,
-  T19.7), salvo el aviso de batería baja, que necesita una descarga real.
+  T19.7), salvo el aviso de batería baja, que necesita una descarga real. **Cargando con la tele apagada respira**
+  (en cualquier standby y con la batería agotada, que entonces arranca sola al llegar a 3,7 V); con la tele encendida
+  sigue fijo y sale CARGANDO en pantalla (T19.9).
 - **Teletexto:** en ese canal no hay sonido, así que VOLUMEN + / − (o un toque) pasa de página.
 - **Ajustes:** CH−/CH+ mueven la selección, VOL+ elige o sube, VOL− baja, y mantener CH+ sale. Las opciones son WI-FI
-  (estado y reintentar), BRILLO (10–100 %), VOLUMEN, DIAGNOSTICO y REINICIAR; con el firmware `voice`, también VOZ
+  (estado y reintentar), BRILLO (10–100 %), LUZ TUBO (ON/OFF: el LED de la placa ilumina el interior de la carcasa
+  con el color de la imagen; también desde el mando web), VOLUMEN, DIAGNOSTICO y REINICIAR; con el firmware `voice`,
+  también VOZ
   (micrófono, palmadas, sensibilidad, APAGADO, LED ESCUCHA y GRABAR MENSAJE; con `voice_ww`, también HOLA ESP y HEY
   RETRO).
 
@@ -82,10 +93,12 @@ la tele usa su micrófono. Todo pasa dentro de la tele: sin Internet y sin servi
   tele o en el mando.
 - **Consumo.** STANDBY VOZ gasta unos 40 mA (estimado de una noche, sin medidor): unos 3 días desde llena. Con la
   batería agotada, duerme del todo.
-- **Mensajes.** AJUSTES → VOZ → GRABAR MENSAJE: cuenta atrás, ● REC hasta 15 s, y se guarda como WAV en la microSD,
+- **Mensajes.** AJUSTES → VOZ → GRABAR MENSAJE, o el mismo botón en los ajustes del móvil emparejado (en la tele sin
+  botones, la única forma): cuenta atrás, ● REC hasta 15 s, y se guarda como WAV en la microSD,
   subido al nivel de la voz para que se oiga bien. El canal **MENSAJES** se añade solo a la lista y los pone en bucle.
 - **Privacidad.** Las palmadas no graban nada: solo miden niveles. La grabadora solo graba cuando la pones en marcha
-  desde la tele, con ● REC en pantalla; el mando web no puede grabar.
+  desde la tele o desde el móvil emparejado (hay que ver el código en la pantalla), siempre con ● REC en pantalla y el
+  piloto parpadeando; el mando sin emparejar no puede grabar.
 - **Palabras de activación (experimental):** «Hola ESP» y «Hey Retro» encienden desde STANDBY VOZ con los firmwares
   `voice_ww` y `voice_nokeys_ww` más una app de standby aparte. Se activan y desactivan en AJUSTES → VOZ (HOLA ESP,
   HEY RETRO). El modelo de «Hey Retro» se entrena aparte y no viene en el repositorio: [guía del wake word](WAKEWORD.md).

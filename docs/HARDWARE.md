@@ -34,7 +34,7 @@ La copia revisada corresponde a su último commit, del 2026-08-10. Los pines del
 | Amplificador | **SC8002B** (U6); habilitación en GPIO1, **LOW = encendido** | S5, S8, S9 |
 | Táctil (solo B) | FT6336U/G en I2C 0x38; RST 18 e INT 17, con pull-ups de 10K | S6, S7, S8, S9 |
 | Conector FPC del táctil (P1) | RST, INT, SDA, SCL, VDD, GND | S9 |
-| LED RGB | WS2812 (XL-5050RGBC) en GPIO42 | S2, S8, S9 |
+| LED RGB | WS2812 (XL-5050RGBC) en GPIO42, en la cara trasera. Verde o rojo en el diagnóstico; con un programa, el color medio de la imagen ilumina el interior de la carcasa (AJUSTES → LUZ TUBO; `display/Glow.h`, `GLOW_MAX_LEVEL`) | S2, S8, S9 |
 | Botón BOOT | GPIO0, pull-up de 10K (R10), LOW al pulsar | S2, S8, S9 |
 | Batería | ADC en GPIO9, divisor 200K/200K → V = mV × 2; cargador TP4054, ~300 mA nominales (R_PROG 3,3 kΩ; corriente no medida) | S3, S8, S9 |
 | Conector de expansión | 4 pines de 1.25 mm: GPIO2, GPIO3, GPIO14, GPIO21. **Sin GND ni 3V3. Sin pull-ups** | S8, S9 |
@@ -117,16 +117,28 @@ se distribuye como imprimible hasta publicar sus STL revisados.
 - **Versiones anteriores** (v5 y las de 97 y 112 mm de fondo): superadas. Sus cotas, la ventana de pantalla, la posición
   de la batería y el alargador de microSD **no valen para la v9**.
 
-**Sin botones (`PAUTV_HAS_KEYS 0`, entorno `voice_nokeys`).** En reposo profundo solo despierta una tecla o BOOT, y
-en esa carcasa no hay teclas y BOOT queda dentro. Para que nunca se quede apagada sin salida:
+**Un botón de encendido (entorno `voice_1btn`, `PAUTV_POWER_BTN_PIN 16`).** La v10 sin teclas con un pulsador a GND en
+el IO16 del conector I2C (SDA del bus: drenador abierto con pull-up de 4.7K, así que pulsar solo frena el bus mientras
+se mantiene). Un clic, al soltar, apaga a reposo profundo; pulsarlo la enciende. Mantenerlo 1 s silencia (o quita el
+silencio) al soltar, cuando el bus ya está libre para escribir en el códec.
+Al encender, la tele espera a que se suelte antes de arrancar el I2C (y con él el códec). El resto, como sin botones.
+
+**Sin botones (`PAUTV_HAS_KEYS 0`, entorno `voice_nokeys`).** En reposo profundo solo despierta una tecla, BOOT o un
+toque en el táctil, y en esa carcasa no hay teclas y BOOT queda dentro. **Con una FNK0104B** el toque basta: apagar
+(pellizco o ⏻) va a AHORRO MAX o a STANDBY VOZ según AJUSTES → VOZ → APAGADO, como con teclas, y un toque la enciende
+desde cualquiera de los dos (probado en una FNK0104B, T3.11–T3.13). Si el toque no la despertara, abrir la carcasa y
+pulsar BOOT.
+**Con una FNK0104A**, para que nunca se quede apagada sin salida:
 - ⏻ del mando web (y tres palmadas) apagan a **STANDBY VOZ**, diga lo que diga APAGADO; tres palmadas la encienden.
 - Si STANDBY VOZ no puede escuchar (micrófono o palmadas desactivados, o un firmware sin voz), ⏻ apaga a
   **STANDBY WI-FI**: pantalla, sonido y LED apagados, pero la Wi-Fi y el mando web siguen. ⏻ (o cualquier tecla del
   mando) la vuelve a encender; el mando dice APAGADA mientras tanto. Consumo sin medir.
 - Solo si tampoco hay Wi-Fi la tele **no se apaga** y lo dice en pantalla ("NO SE APAGA / SIN WI-FI NI PALMADAS").
-- Con la batería agotada duerme igual, pero **se despierta sola cada 5 min** (`FLAT_CHECK_S`), mira la batería y, si
+- Con la batería agotada duerme igual, pero **se despierta sola cada minuto** (`FLAT_CHECK_S`), mira la batería y, si
   lee 3,7 V o más (`FLAT_RESUME_MV`; con el USB-C enchufado lee ~4,1 V), arranca. Si no, vuelve a dormir sin
-  encender nada. Es decir: al cargarla, se enciende sola en unos minutos.
+  encender nada. Si la lectura subió ~30 mV desde el despertar anterior (`FLAT_PLUG_STEP_MV`: le han enchufado el
+  cable), se queda despierta con el **LED respirando** hasta los 3,7 V y entonces arranca; si deja de subir o se
+  desenchufa, vuelve a dormir. Una celda agotada tarda del orden de una hora en llegar.
 
 Cableado (el mismo en cualquier carcasa):
 
@@ -136,7 +148,9 @@ Cableado (el mismo en cualquier carcasa):
   y TXD, el cátodo a GND del mismo conector; RXD y 5V aislados. Parpadea un instante al arrancar (el chip escribe por
   ese pin). Qué muestra: encendido mientras funciona, apagado un instante con cada orden, destello por palmada en
   STANDBY VOZ, encendido al instante al despertar, parpadeo a 2 Hz mientras graba (GRABADORA o micro por USB), un
-  latido cada 4 s en STANDBY WI-FI y un doble destello cada 10 s con la batería baja en standby (`power/LedPattern.h`).
+  latido cada 4 s en STANDBY WI-FI, un doble destello cada 10 s con la batería baja en standby y, cargando con la tele
+  apagada (cualquier standby o la batería agotada), **respira** (PWM, una respiración cada 4 s; `power/LedPattern.h`,
+  `power/FrontLed.h`).
 - El conector de expansión no tiene GND. Sácalo del conector I2C (3V3, GND, IO15, IO16) o del UART (RXD, TXD, GND, 5V).
 - Con la placa suelta, BOOT (GPIO0): clic = canal siguiente, doble clic = anterior, mantener = ajustes.
 - **Si se alarga la microSD** con un cable (el modelo v9 no describe ninguno), las pistas de 40 MHz se alargan: la tele se
@@ -264,4 +278,6 @@ hace falta. El cableado y sus pines son los de [Integración física en la carca
   (`tools/battery_log.py`); consumo con un medidor en reproducción, STANDBY VOZ y reposo (T22.4, TV12).
 - Batería agotada estando en STANDBY VOZ (TV13b).
 - Todo dentro de la carcasa v9 montada: Wi-Fi, temperatura y SD (las medidas de arriba son con la placa fuera).
-- Táctil y mapeo de ejes en rotación 1 y 3: solo con una FNK0104B.
+- Mapeo de ejes del táctil en rotación 3 (FNK0104B; la rotación 1, el pellizco y el despertar con un toque ya se
+  probaron, T3.9–T3.13). También el consumo del táctil en reposo y si el cristal (1,2 mm más de grosor) cabe en la
+  ventana de las carcasas v9 y v10.

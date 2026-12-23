@@ -1,0 +1,6 @@
+{
+  "name": "super8-bumpers",
+  "private": true,
+  "description": "Renders the SUPER8 channel's canvas bumpers to mp4 with the installed Google Chrome",
+  "dependencies": { "playwright-core": "1.49.1" }
+}

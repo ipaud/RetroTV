@@ -1,0 +1,189 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>SUPER8 bumpers</title>
+<style>html,body{margin:0;background:#000}canvas{display:block;width:640px;height:480px}</style>
+<canvas id="c" width="640" height="480"></canvas>
+<script>
+// Five 5 s bumpers for the SUPER8 channel. Every scene is a pure function of t (seconds), so the
+// renderer (render.cjs) can step it frame by frame. Open this page from the renderer's server to
+// preview: node render.cjs --serve, then http://127.0.0.1:8765/bumpers.html?b=2 (b = 1..5, loops).
+const W = 640, H = 480, TAU = Math.PI * 2, DUR = 5;
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const outCubic = x => 1 - Math.pow(1 - clamp(x), 3);
+const outBack = x => { x = clamp(x); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const win = (t, a, b, c, d) => ease((t - a) / (b - a)) * (1 - ease((t - c) / (d - c)));
+const rnd = seed => { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+const one = seed => rnd(seed)();
+
+let LOGO = null, targets = [], tint = {}, particles = [], backCanvas = null, frontCanvas = null;
+
+function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
+function prepare(img) {
+  const full = makeCanvas(img.width, img.height), fx = full.getContext('2d');
+  fx.drawImage(img, 0, 0);
+  const d = fx.getImageData(0, 0, full.width, full.height).data;
+  let x0 = full.width, y0 = full.height, x1 = 0, y1 = 0;
+  for (let y = 0; y < full.height; y++) for (let x = 0; x < full.width; x++) {
+    if (d[(y * full.width + x) * 4 + 3] > 20) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  }
+  const LW = 520, LH = Math.round((y1 - y0 + 1) * LW / (x1 - x0 + 1));
+  LOGO = makeCanvas(LW, LH);
+  LOGO.getContext('2d').drawImage(full, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0, 0, LW, LH);
+  for (const [k, col] of Object.entries({ cream: '#faf4e4', cyan: '#35e0ff', magenta: '#ff3fd0', dark: '#2c180e', black: '#0b0b10' })) {
+    const c = makeCanvas(LW, LH), x = c.getContext('2d');
+    x.drawImage(LOGO, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, LW, LH);
+    tint[k] = c;
+  }
+  const ld = LOGO.getContext('2d').getImageData(0, 0, LW, LH).data, pts = [];
+  for (let y = 0; y < LH; y += 3) for (let x = 0; x < LW; x += 3) if (ld[(y * LW + x) * 4 + 3] > 128) pts.push([x - LW / 2, y - LH / 2]);
+  const r = rnd(5);
+  for (let i = pts.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pts[i], pts[j]] = [pts[j], pts[i]]; }
+  targets = pts.slice(0, 7000);
+  const pr = rnd(77);
+  particles = targets.map(([tx, ty]) => ({ tx, ty, a0: pr() * TAU, r0: 200 + pr() * 280, sp: (0.7 + pr()) * (pr() < 0.5 ? -1 : 1), d: pr(), sz: 1.4 + pr() * 2, hue: pr(), burst: 160 + pr() * 420, ang: pr() * TAU }));
+  particles.forEach(p => { p.col = `hsl(${195 - 165 * p.hue},95%,${58 + 14 * p.hue}%)`; });
+  // mosaic faces
+  backCanvas = makeCanvas(W, H); frontCanvas = makeCanvas(W, H);
+  let b = backCanvas.getContext('2d'), g = b.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#ff8a18'); g.addColorStop(0.55, '#ff2d78'); g.addColorStop(1, '#6a1bff');
+  b.fillStyle = g; b.fillRect(0, 0, W, H);
+  b.shadowColor = 'rgba(0,0,0,.35)'; b.shadowBlur = 18; b.shadowOffsetY = 6;
+  b.drawImage(tint.cream, (W - LW) / 2, (H - LH) / 2);
+  const f = frontCanvas.getContext('2d'), fg = f.createLinearGradient(0, 0, W, H);
+  fg.addColorStop(0, '#15151f'); fg.addColorStop(1, '#0a0a12'); f.fillStyle = fg; f.fillRect(0, 0, W, H);
+  f.fillStyle = 'rgba(255,255,255,.05)';
+  for (let y = 20; y < H; y += 40) for (let x = 20; x < W; x += 40) f.fillRect(x - 1, y - 1, 2, 2);
+}
+
+function drawLogo(c, alpha = 1, scale = 1, dx = 0, dy = 0, rot = 0, sy = 1) {
+  ctx.save(); ctx.translate(W / 2 + dx, H / 2 + dy); ctx.rotate(rot); ctx.scale(scale, scale * sy);
+  ctx.globalAlpha = clamp(alpha); ctx.drawImage(c, -c.width / 2, -c.height / 2); ctx.restore();
+}
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+// 1. NEON: synthwave floor, a scan bar reveals the logo, RGB-split glitches, CRT collapse
+function s1(t) {
+  let g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#07031a'); g.addColorStop(1, '#2c0f4d');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const hz = 335;
+  const sun = ctx.createRadialGradient(W / 2, hz, 0, W / 2, hz, 260); sun.addColorStop(0, 'rgba(255,70,190,.55)'); sun.addColorStop(1, 'rgba(255,70,190,0)');
+  ctx.fillStyle = sun; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.strokeStyle = 'rgba(255,70,210,.45)'; ctx.lineWidth = 1.6;
+  for (let i = 0; i < 12; i++) { const p = ((i + t * 1.6) % 12) / 12, y = hz + (H - hz) * p * p; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  for (let i = -9; i <= 9; i++) { ctx.beginPath(); ctx.moveTo(W / 2 + i * 16, hz); ctx.lineTo(W / 2 + i * 120, H); ctx.stroke(); }
+  ctx.restore();
+  const bar = -30 + (W + 60) * ease((t - 0.3) / 1.3), revealed = t > 1.7;
+  const burst = (t > 1.7 && t < 1.88) || (t > 3.55 && t < 3.68) || (t > 4.15 && t < 4.25);
+  const d = burst ? 6 + 16 * one(Math.floor(t * 30)) : 1.5 * Math.sin(t * 9);
+  const collapse = ease((t - 4.35) / 0.5), sy = Math.max(0.006, 1 - collapse), fade = 1 - ease((t - 4.8) / 0.2);
+  ctx.save();
+  if (!revealed) { ctx.beginPath(); ctx.rect(0, 0, bar, H); ctx.clip(); }
+  ctx.globalCompositeOperation = 'lighter';
+  drawLogo(tint.magenta, 0.9 * fade, 1, -d, 0, 0, sy); drawLogo(tint.cyan, 0.9 * fade, 1, d, 0, 0, sy);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.shadowColor = '#7df'; ctx.shadowBlur = 22 + 12 * Math.sin(t * 7);
+  drawLogo(tint.cream, fade, 1, 0, 0, 0, sy);
+  ctx.restore();
+  if (burst) { // horizontal slice tears
+    for (let k = 0; k < 6; k++) { const y = Math.floor(one(k + Math.floor(t * 30) * 7) * (LOGO.height - 20)), h = 8 + one(k * 3 + 1) * 24, off = (one(k * 5 + Math.floor(t * 30)) - 0.5) * 70;
+      ctx.drawImage(tint.cream, 0, y, LOGO.width, h, W / 2 - LOGO.width / 2 + off, H / 2 - LOGO.height / 2 + y, LOGO.width, h); }
+  }
+  if (t < 1.65) { const bg = ctx.createLinearGradient(bar - 8, 0, bar + 8, 0); bg.addColorStop(0, 'rgba(53,224,255,0)'); bg.addColorStop(0.5, 'rgba(255,255,255,.95)'); bg.addColorStop(1, 'rgba(53,224,255,0)');
+    ctx.fillStyle = bg; ctx.fillRect(bar - 8, 0, 16, H); }
+  if (collapse > 0.6 && collapse < 1) { ctx.fillStyle = `rgba(255,255,255,${0.9 * (1 - collapse)})`; ctx.fillRect(W / 2 - 160 * (1 - collapse), H / 2 - 1.5, 320 * (1 - collapse), 3); }
+}
+
+// 2. PARTICLES: 7000 sparks swirl in and assemble the logo, which solidifies and bursts
+function s2(t) {
+  const bg = ctx.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, 420); bg.addColorStop(0, '#0d1230'); bg.addColorStop(1, '#03040c');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const tb = clamp((t - 4.0) / 1.0), solid = ease((t - 2.7) / 0.6) * (1 - ease((t - 3.95) / 0.25));
+  ctx.globalCompositeOperation = 'lighter';
+  const pa = (1 - 0.8 * ease((t - 2.9) / 0.6)) * (1 - tb);
+  for (const p of particles) {
+    const u = ease((t - 0.15 - p.d * 1.1) / 1.4), ang = p.a0 + p.sp * t * 1.7 * (1 - u), rr = p.r0 * (1 - u);
+    let x = W / 2 + Math.cos(ang) * rr * 1.25 + p.tx * u, y = H / 2 + Math.sin(ang) * rr * 0.9 + p.ty * u;
+    if (tb > 0) { const e = tb * tb; x += Math.cos(p.ang) * p.burst * e; y += Math.sin(p.ang) * p.burst * e; }
+    ctx.globalAlpha = pa * (0.55 + 0.45 * Math.sin(t * 8 + p.hue * 20)); ctx.fillStyle = p.col; ctx.fillRect(x, y, p.sz, p.sz);
+  }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  if (solid > 0) { ctx.save(); ctx.shadowColor = '#4fd8ff'; ctx.shadowBlur = 26 * solid; drawLogo(tint.cream, solid, 1 + 0.03 * (1 - solid)); ctx.restore(); }
+  if (t > 4.0 && t < 4.18) { ctx.fillStyle = `rgba(255,255,255,${0.7 * (1 - (t - 4.0) / 0.18)})`; ctx.fillRect(0, 0, W, H); }
+}
+
+// 3. LIQUID: mesh-gradient blobs, a glass card pops in with the logo and a light sweep
+function s3(t) {
+  ctx.fillStyle = '#14061f'; ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'lighter';
+  const cols = ['255,90,31', '255,45,120', '120,60,255', '30,200,220', '255,170,40', '200,40,255'];
+  cols.forEach((c, i) => {
+    const x = W / 2 + Math.sin(t * 0.9 + i * 1.7) * 230, y = H / 2 + Math.cos(t * 0.7 + i * 2.3) * 170, r = 190 + 60 * Math.sin(t * 1.3 + i);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${c},.62)`); g.addColorStop(1, `rgba(${c},0)`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  });
+  ctx.globalCompositeOperation = 'source-over';
+  const k = outBack((t - 0.5) / 0.9), ex = 1 - ease((t - 4.0) / 0.7), s = k * ex;
+  if (s > 0.01) {
+    ctx.save(); ctx.translate(W / 2, H / 2 + Math.sin(t * 2) * 4); ctx.scale(s, s); ctx.rotate((1 - clamp(k)) * 0.1);
+    roundRect(-290, -150, 580, 300, 40); ctx.fillStyle = 'rgba(255,255,255,.13)'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.stroke();
+    ctx.save(); roundRect(-290, -150, 580, 300, 40); ctx.clip();
+    const sx = -420 + 840 * ease((t - 1.7) / 0.9), sw = ctx.createLinearGradient(sx - 60, -150, sx + 60, 150);
+    sw.addColorStop(0, 'rgba(255,255,255,0)'); sw.addColorStop(0.5, 'rgba(255,255,255,.32)'); sw.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sw; ctx.fillRect(-300, -160, 600, 320);
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    for (let i = -8; i < 9; i++) { const x = ((i * 40 + t * 60) % 680) - 340; roundRect(x, -140, 16, 9, 3); ctx.fill(); roundRect(x, 131, 16, 9, 3); ctx.fill(); }
+    ctx.restore(); ctx.restore();
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 8;
+    drawLogo(tint.cream, ease((t - 0.7) / 0.4) * ex, 0.86 * s, 0, Math.sin(t * 2) * 4, (1 - clamp(k)) * 0.1); ctx.restore();
+  }
+  const out = ease((t - 4.4) / 0.6); if (out > 0) { ctx.fillStyle = `rgba(10,3,16,${out})`; ctx.fillRect(0, 0, W, H); }
+}
+
+// 4. MOSAIC: 8x6 tiles flip diagonally to show the logo on a warm gradient, then flip back
+function s4(t) {
+  ctx.fillStyle = '#07070d'; ctx.fillRect(0, 0, W, H);
+  const cols = 8, rows = 6, tw = W / cols, th = H / rows, gap = 3.5 * (1 - win(t, 2.3, 2.6, 3.5, 3.75));
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const fin = clamp((t - 0.25 - (c + r) * 0.075) / 0.5), fout = clamp((t - 3.7 - ((cols - 1 - c) + (rows - 1 - r)) * 0.05) / 0.5), f = ease(fin) - ease(fout) * 1;
+    const front = f < 0.5, w = Math.max(0.5, (tw - gap) * Math.abs(Math.cos(f * Math.PI))), x = c * tw + tw / 2 - w / 2, y = r * th + gap / 2;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 8;
+    roundRect(x, y, w, th - gap, gap > 0.5 ? 6 : 0); ctx.clip();
+    ctx.drawImage(front ? frontCanvas : backCanvas, c * tw, r * th, tw, th, x, y, w, th - gap);
+    ctx.restore();
+    if (f > 0.02 && f < 0.98) { ctx.fillStyle = `rgba(255,255,255,${0.35 * Math.sin(f * Math.PI)})`; ctx.fillRect(x, y, w, th - gap); }
+  }
+}
+
+// 5. KINETIC: rows of SUPER8 slide in opposite directions, the logo slams in with a flash, diagonal wipe out
+function s5(t) {
+  ctx.fillStyle = '#ff5a1f'; ctx.fillRect(0, 0, W, H);
+  ctx.font = '104px Impact, "Arial Black", sans-serif'; ctx.textBaseline = 'middle';
+  const word = 'SUPER8  ', ww = ctx.measureText(word).width, rowH = 96, dim = 1 - 0.55 * ease((t - 1.95) / 0.3);
+  for (let i = 0; i < 6; i++) {
+    const dir = i % 2 ? 1 : -1, enter = (1 - outCubic((t - 0.08 * i) / 0.9)) * dir * 760, x0 = ((dir * t * 150 + enter) % ww) - ww;
+    ctx.save(); ctx.globalAlpha = dim; ctx.lineWidth = 3; ctx.strokeStyle = '#120a06'; ctx.fillStyle = '#120a06';
+    for (let x = x0; x < W + ww; x += ww) { if (i % 2) ctx.strokeText(word, x, i * rowH + rowH / 2 + 6); else ctx.fillText(word, x, i * rowH + rowH / 2 + 6); }
+    ctx.restore();
+  }
+  const u = clamp((t - 1.95) / 0.38), hit = t >= 1.95, sc = hit ? 1 + (1 - outCubic(u)) * 2.2 : 0.001, sh = hit ? (one(Math.floor(t * 40)) - 0.5) * 18 * (1 - clamp((t - 1.95) / 0.35)) : 0;
+  if (hit) {
+    ctx.save(); ctx.translate(W / 2 + sh, H / 2 + sh * 0.6); ctx.rotate(-0.045); ctx.scale(sc, sc);
+    ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 24; ctx.fillStyle = '#0b0b10'; ctx.fillRect(-300, -140, 600, 280); ctx.restore();
+    ctx.save(); ctx.translate(W / 2 + sh, H / 2 + sh * 0.6); ctx.rotate(-0.045); ctx.scale(sc, sc); ctx.drawImage(tint.cream, -LOGO.width / 2 + 0, -LOGO.height / 2); ctx.restore();
+    if (t < 2.25) { ctx.fillStyle = `rgba(255,255,255,${0.85 * (1 - (t - 1.95) / 0.3)})`; ctx.fillRect(0, 0, W, H); }
+  }
+  const e = ease((t - 4.2) / 0.8);
+  if (e > 0) { const xe = -240 + (W + 480) * e; ctx.fillStyle = '#0b0b10'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(xe + 140, 0); ctx.lineTo(xe - 140, H); ctx.lineTo(0, H); ctx.fill(); }
+}
+
+const SCENES = [null, s1, s2, s3, s4, s5];
+window.renderFrame = (b, t) => { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.shadowBlur = 0; SCENES[b](t % DUR); return cv.toDataURL('image/jpeg', 0.95); };
+const img = new Image();
+window.ready = new Promise((res, rej) => { img.onload = () => { prepare(img); res(); }; img.onerror = () => rej(new Error('logo not found')); });
+img.src = '/logo.png';
+const q = new URLSearchParams(location.search).get('b');
+if (q) window.ready.then(() => { const t0 = performance.now(); (function loop() { window.renderFrame(+q, ((performance.now() - t0) / 1000) % DUR); requestAnimationFrame(loop); })(); });
+</script>

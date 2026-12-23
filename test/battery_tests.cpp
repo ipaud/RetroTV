@@ -86,6 +86,27 @@ static void testCharging() {
   CHECK(rising.charging());
   for (uint32_t i = 0; i < 2 * BATTERY_TREND_READINGS; ++i) rising.update(3970 - i / 2);  // on battery again
   CHECK(!rising.charging());
+
+  // Standby: half the step is a cable; the cell's creep after the TV's load is not; the state carries over.
+  BatteryMonitor standby;
+  for (int i = 0; i < 6; ++i) standby.update(3900);  // on, unplugged
+  standby.enterStandby();
+  for (int i = 0; i < 6; ++i) standby.update(3950);  // the load is gone: no step yet counted
+  for (uint32_t i = 0; i < 2 * BATTERY_TREND_READINGS; ++i) standby.update(3950 + i / 4);  // creeping up
+  CHECK(!standby.charging());
+  for (int i = 0; i < 6; ++i) standby.update(3970 + BATTERY_STANDBY_STEP_MV);  // cable in
+  CHECK(standby.charging());
+  for (int i = 0; i < 6; ++i) standby.update(3970);  // cable out
+  CHECK(!standby.charging());
+  BatteryMonitor on;  // the TV on does not take half a step for a cable
+  for (int i = 0; i < 6; ++i) on.update(3900);
+  for (int i = 0; i < 6; ++i) on.update(3900 + BATTERY_STANDBY_STEP_MV);
+  CHECK(!on.charging());
+  BatteryMonitor handedOver;  // the standby app, told the cable was in
+  handedOver.enterStandby();
+  handedOver.assumeCharging();
+  for (int i = 0; i < 6; ++i) handedOver.update(4150);
+  CHECK(handedOver.charging() && !handedOver.takePlugged());
 }
 
 static void testStandbyMode() {
@@ -106,9 +127,32 @@ static void testStandbyMode() {
   CHECK(!flatCheckSwitchOn(3550, 3700));
   CHECK(flatCheckSwitchOn(3700, 3700));
   CHECK(flatCheckSwitchOn(4120, 3700));
+  // A cable went in: the reading jumps between two wakes. Not on the first wake, nor a resting cell's creep.
+  CHECK(!flatPlugged(3600, 0));
+  CHECK(flatPlugged(3480 + FLAT_PLUG_STEP_MV, 3480));
+  CHECK(!flatPlugged(3490, 3480));
+  CHECK(!flatPlugged(3400, 3480));
+
+  // Awake and charging: climbing keeps it so, the cable out or a flat line ends it.
+  constexpr uint32_t MIN = 60 * 1000;
+  FlatCharge rising(3500, 0);
+  bool on = true;
+  for (uint32_t m = 1; m <= 60; ++m) on = on && rising.charging(3500 + m, m * MIN);  // +1 mV a minute
+  CHECK(on);
+  FlatCharge unplugged(3500, 0);
+  CHECK(unplugged.charging(3540, MIN));
+  CHECK(unplugged.charging(3520, 2 * MIN));   // noise below the peak
+  CHECK(!unplugged.charging(3540 - FLAT_PLUG_STEP_MV, 3 * MIN));
+  FlatCharge resting(3500, 0);
+  CHECK(resting.charging(3503, FLAT_CLIMB_MS - 1));
+  CHECK(!resting.charging(3503, FLAT_CLIMB_MS));  // 3 mV in FLAT_CLIMB_MS: no charger after all
 }
 
 static void testLedPatterns() {
+  // Charging, TV off: dark at the start of a breath, full halfway, symmetric, and rising in between.
+  CHECK(chargingBreath(0) == 0 && chargingBreath(LED_BREATH_MS / 2) == 255 && chargingBreath(LED_BREATH_MS) == 0);
+  CHECK(chargingBreath(LED_BREATH_MS / 4) == chargingBreath(3 * LED_BREATH_MS / 4));
+  CHECK(chargingBreath(LED_BREATH_MS / 8) < chargingBreath(LED_BREATH_MS / 4));
   CHECK(recordingLed(0) && recordingLed(LED_REC_HALF_MS - 1));
   CHECK(!recordingLed(LED_REC_HALF_MS) && recordingLed(2 * LED_REC_HALF_MS));
   // Dark standby: nothing to show.

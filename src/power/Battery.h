@@ -23,6 +23,9 @@ constexpr uint8_t BATTERY_EMPTY_READINGS = 6;
 constexpr uint32_t BATTERY_PLUG_STEP_MV = 60;    // one odd reading moves a 2-reading mean only half
 constexpr uint32_t BATTERY_TREND_READINGS = 36;  // 3 min at BATTERY_READ_MS
 constexpr uint32_t BATTERY_TREND_MV = 12;
+// Standby: the load is small and steady, so the cable's step is only the charge current's, about half
+// the TV's (to check on the board: T19.9).
+constexpr uint32_t BATTERY_STANDBY_STEP_MV = 30;
 
 // A typical one-cell LiPo under a light load (the TV draws ~0.3 A), linear between points.
 inline uint8_t batteryPercent(uint32_t mv) {
@@ -77,6 +80,16 @@ class BatteryMonitor {
   // Flat for BATTERY_EMPTY_READINGS readings in a row: time for standby.
   bool empty() const { return emptyRun_ >= BATTERY_EMPTY_READINGS; }
   bool charging() const { return charging_; }
+  // Standby from here: the smaller step, and no trend (the cell creeps up for a while once the TV's load
+  // is gone, and that is no charger). Whether it charges carries over; the step history starts again.
+  void enterStandby() {
+    plugStepMv_ = BATTERY_STANDBY_STEP_MV;
+    trend_ = false;
+    rawCount_ = 0;
+  }
+  // The cable was already in when this monitor started (the TV said so at the standby handover): no
+  // step to see, and at a high charge the trend is too slow to tell.
+  void assumeCharging() { charging_ = true; }
   // True once after charging started (the cable went in): time for the notice.
   bool takePlugged() {
     const bool p = plugged_;
@@ -93,9 +106,10 @@ class BatteryMonitor {
     if (rawCount_ >= 4) {
       const uint32_t newer = (raw_[(rawCount_ - 1) % 4] + raw_[(rawCount_ - 2) % 4]) / 2;
       const uint32_t older = (raw_[(rawCount_ - 3) % 4] + raw_[(rawCount_ - 4) % 4]) / 2;
-      if (newer >= older + BATTERY_PLUG_STEP_MV) setCharging(true);
-      if (older >= newer + BATTERY_PLUG_STEP_MV) setCharging(false);
+      if (newer >= older + plugStepMv_) setCharging(true);
+      if (older >= newer + plugStepMv_) setCharging(false);
     }
+    if (!trend_) return;
     if (trendReadings_ == 0) trendBaseMv_ = filteredMv_;
     if (++trendReadings_ >= BATTERY_TREND_READINGS) {
       if (filteredMv_ >= trendBaseMv_ + BATTERY_TREND_MV) setCharging(true);
@@ -116,4 +130,6 @@ class BatteryMonitor {
   uint32_t trendReadings_ = 0;
   bool charging_ = false;
   bool plugged_ = false;
+  uint32_t plugStepMv_ = BATTERY_PLUG_STEP_MV;
+  bool trend_ = true;
 };

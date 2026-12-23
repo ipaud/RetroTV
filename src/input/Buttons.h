@@ -3,8 +3,9 @@
 #include "app_types.h"
 #include "input/ButtonLogic.h"
 
-// The case's four keys (CH-, CH+, VOL-, VOL+: board_config.h) and BOOT (GPIO0: the only button
-// of a bare board). Push buttons to GND, internal pull-ups.
+// The case's four keys (CH-, CH+, VOL-, VOL+: board_config.h), BOOT (GPIO0: the only button
+// of a bare board) and, in the one-button case, the power button (PAUTV_POWER_BTN_PIN). Push buttons
+// to GND, internal pull-ups.
 class Buttons {
  public:
   void begin();
@@ -22,4 +23,9 @@ class Buttons {
   bool heldAtBoot_[KEY_COUNT] = {};  // the key that woke the TV: ignored until released
   bool bootHeldAtBoot_ = false;      // the same for BOOT
   ClickDetector boot_;
+#if PAUTV_POWER_BTN_PIN >= 0
+  ClickDetector power_{powerButtonTiming()};
+  bool powerHeldAtBoot_ = false;
+  InputEvent powerPending_ = InputEvent::None;  // recognised while held, sent on release
+#endif
 };

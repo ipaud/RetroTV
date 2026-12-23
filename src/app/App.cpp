@@ -11,23 +11,38 @@
 
 #include "board_config.h"
 #include "config.h"
+#include "power/FrontLed.h"
 #include "power/LedPattern.h"
 #include "power/Standby.h"
+
+namespace {
+
+// The previous flat-battery wake's reading, kept through the deep sleep (power/Standby.h: flatPlugged).
+// The standby app's own RTC data may land on these bytes: the magic tells whether they are ours.
+constexpr uint32_t FLAT_MAGIC = 0x464C4154;  // "FLAT"
+RTC_DATA_ATTR uint32_t flatMagic = 0;
+RTC_DATA_ATTR uint32_t flatLastMv = 0;
+
+}  // namespace
 
 void App::begin() {
   PLOG("BOOT", "RETROTV %s, reset reason %d", PAUTV_VERSION, static_cast<int>(esp_reset_reason()));
   if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1) PLOG("POWER", "switched on from standby");
   if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) {  // button-less, asleep with a flat battery
     const uint32_t mv = Diagnostics::readBatteryMv();
-    if (!flatCheckSwitchOn(mv, FLAT_RESUME_MV)) {
-      PLOG("POWER", "flat battery check: %lu mV, back to sleep", static_cast<unsigned long>(mv));
-      sleepUntilWoken();  // the pins are still latched off: nothing lit up
+    const uint32_t lastMv = flatMagic == FLAT_MAGIC ? flatLastMv : 0;
+    flatMagic = FLAT_MAGIC;
+    flatLastMv = mv;
+    if (!flatCheckSwitchOn(mv, FLAT_RESUME_MV) && !(flatPlugged(mv, lastMv) && breatheWhileCharging(mv))) {
+      PLOG("POWER", "flat battery check: %lu mV, back to sleep", static_cast<unsigned long>(flatLastMv));
+      sleepUntilWoken();  // the pins are latched off again: nothing lit up
     }
-    PLOG("POWER", "battery back (%lu mV): switching on", static_cast<unsigned long>(mv));
+    PLOG("POWER", "battery back (%lu mV): switching on", static_cast<unsigned long>(flatLastMv));
   }
+  flatMagic = 0;  // on: the next flat sleep starts with no reading to compare, whoever sends it to sleep
   // Standby latched these pins (backlight off, amplifier off, LED off): let go of them.
   gpio_deep_sleep_hold_dis();
-  for (const int pin : {PIN_LCD_BL, PIN_AMP_EN, PIN_LED_FRONT}) gpio_hold_dis(static_cast<gpio_num_t>(pin));
+  for (const int pin : {PIN_LCD_BL, PIN_AMP_EN, PIN_LED_FRONT, PIN_TOUCH_RST}) gpio_hold_dis(static_cast<gpio_num_t>(pin));
 
   settings_.begin();
   display_.setBrightness(settings_.brightness());
@@ -40,9 +55,9 @@ void App::begin() {
   enter(AppState::Boot);
 
   // Shared bus: ES8311 codec, touch controller (B only), external I2C connector.
+  buttons_.begin();  // first: a power button on SDA waits here until the press that woke the TV ends
   if (!Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, I2C_FREQ_HZ)) PLOG("BOOT", "i2c bus init failed");
   touch_.resetController();  // before the I2C scan in DIAGNOSTICS decides whether touch exists
-  buttons_.begin();
   pinMode(PIN_LED_FRONT, OUTPUT);  // the pilot light: on while the TV runs
   digitalWrite(PIN_LED_FRONT, HIGH);
 
@@ -54,6 +69,7 @@ void App::begin() {
   storage_.begin();  // a missing card is not fatal: the TV falls back to the test card
   loadChannels();
   wifi_.begin(WifiManager::loadNetworks(storage_));  // runs in the background from here
+  setupFirst_ = wifi_.state() == WifiState::NoConfig;  // a new TV: it opens on how to join a Wi-Fi
   logoMask_ = loadWebLogos();
   web_.setChannels(channels_, logoMask_);
   if (!web_.begin()) PLOG("WEB", "remote server did not start");
@@ -119,6 +135,7 @@ void App::loop() {
   pollConfigRequests(now);
   player_.logStats(now);
   updateVoice(now);
+  updateGlow();
 #if PAUTV_DEBUG_STATS
   trackRemotePlayback(now);
   logRemoteStats(now);
@@ -294,6 +311,7 @@ uint64_t App::loadWebLogos() {
 // While the TV is still starting they wait in the queue: a MUTE sent during BOOT or
 // DIAGNOSTICS used to be lost (or, in DIAGNOSTICS, play the test tone).
 void App::pollWebRemote() {
+  web_.setSetupMode(wifi_.setupActive());
   if (!web_.announced() && wifi_.online()) {
     char ip[16];
     wifi_.ipString(ip, sizeof(ip));
@@ -405,7 +423,7 @@ void App::enterStandby(bool voiceAllowed) {
   const bool voiceChosen = false;
 #endif
   const StandbyMode mode =
-      standbyMode(PAUTV_HAS_KEYS, voiceAllowed, voiceStandbyPossible(), voiceChosen, wifi_.online());
+      standbyMode(handWakes(), voiceAllowed, voiceStandbyPossible(), voiceChosen, wifi_.online());
   if (mode == StandbyMode::StayOn) {  // button-less, no claps, no Wi-Fi: nothing could switch it back on
     PLOG("POWER", "no keys, no voice standby, no Wi-Fi: staying on");
     OsdState o;
@@ -424,6 +442,8 @@ void App::enterStandby(bool voiceAllowed) {
 }
 
 void App::powerDown(bool keepWifi) {
+  wifi_.stopSetupAp(true);  // never while it sleeps
+  web_.setSetupMode(false);
   stopProgramme();  // the last picture stays on screen: it is what squeezes
   hideOsd();
   ui_.publish(UiState(Screen::PowerOff));
@@ -441,12 +461,15 @@ void App::powerDown(bool keepWifi) {
   pinMode(PIN_LCD_BL, OUTPUT);
   digitalWrite(PIN_LCD_BL, LOW);
   digitalWrite(PIN_LED_FRONT, LOW);
+  Diagnostics::ledOff();  // the glow: a WS2812 keeps its last colour through the sleep
   digitalWrite(PIN_AMP_EN, HIGH);  // SC8002B shutdown
 }
 
 void App::deepSleep() {
-  digitalWrite(PIN_LED_FRONT, LOW);  // a standby pattern may have left it on: it would stay on all night
-  for (const int pin : {PIN_LCD_BL, PIN_AMP_EN, PIN_LED_FRONT}) gpio_hold_en(static_cast<gpio_num_t>(pin));
+  frontLed::off();  // a standby pattern may have left it on: it would stay on all night
+  flatMagic = 0;    // a flat sleep starts with no reading to compare: the cell is still recovering
+  // CTP_RST stays high: a touch controller held in reset could not wake it.
+  for (const int pin : {PIN_LCD_BL, PIN_AMP_EN, PIN_LED_FRONT, PIN_TOUCH_RST}) gpio_hold_en(static_cast<gpio_num_t>(pin));
   gpio_deep_sleep_hold_en();
 
   // The key that asked for standby is still down: sleeping now would wake at once.
@@ -456,9 +479,41 @@ void App::deepSleep() {
   sleepUntilWoken();
 }
 
+// Button-less, flat, and a cable went in (power/Standby.h): awake, with the pilot breathing, until the cell
+// reads FLAT_RESUME_MV (true: the TV switches on, the usual boot) or it stops charging (false: back to sleep).
+bool App::breatheWhileCharging(uint32_t mv) {
+  PLOG("POWER", "flat battery charging (%lu mV): breathing until %lu mV", static_cast<unsigned long>(mv),
+       static_cast<unsigned long>(FLAT_RESUME_MV));
+  // ponytail: awake ~20 mA of the ~300 mA charge; a deep sleep between breaths if that ever matters
+  setCpuFrequencyMhz(REMOTE_STANDBY_CPU_MHZ);
+  gpio_hold_dis(static_cast<gpio_num_t>(PIN_LED_FRONT));
+  FlatCharge charge(mv, millis());
+  uint32_t readMs = millis();
+  bool resume = false;
+  for (;;) {
+    const uint32_t now = millis();
+    frontLed::set(chargingBreath(now));
+    if (now - readMs >= BATTERY_READ_MS) {
+      readMs = now;
+      flatLastMv = Diagnostics::readBatteryMv();
+      resume = flatCheckSwitchOn(flatLastMv, FLAT_RESUME_MV);
+      if (resume || !charge.charging(flatLastMv, now)) break;
+    }
+    delay(LED_BREATH_STEP_MS);
+  }
+  frontLed::off();
+  setCpuFrequencyMhz(240);
+  if (!resume) {
+    PLOG("POWER", "no longer charging (%lu mV)", static_cast<unsigned long>(flatLastMv));
+    gpio_hold_en(static_cast<gpio_num_t>(PIN_LED_FRONT));
+  }
+  return resume;
+}
+
 void App::sleepUntilWoken() {
-  // Any key wakes: the keys need their pull-ups kept on through the sleep (BOOT has its own).
-  const uint64_t mask = Buttons::wakeMask();
+  // Any key or a touch (CTP_INT, low while a finger is down) wakes: the keys need their pull-ups kept on
+  // through the sleep (BOOT and CTP_INT have their own; on an A, CTP_INT just stays high).
+  const uint64_t mask = Buttons::wakeMask() | 1ull << PIN_TOUCH_INT;
   for (int pin = 0; pin < 64; ++pin) {
     if ((mask >> pin & 1) == 0) continue;
     rtc_gpio_pullup_en(static_cast<gpio_num_t>(pin));
@@ -466,22 +521,23 @@ void App::sleepUntilWoken() {
   }
   esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
   esp_sleep_enable_ext1_wakeup(mask, ESP_EXT1_WAKEUP_ANY_LOW);
-  if (!PAUTV_HAS_KEYS) {  // no key to press: wake now and then to see whether the battery is charging
+  if (!handWakes()) {  // nothing to press: wake now and then to see whether the battery is charging
     esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(FLAT_CHECK_S) * 1000000ull);
     PLOG("POWER", "sleeping; checking the battery every %lu s", static_cast<unsigned long>(FLAT_CHECK_S));
   } else {
-    PLOG("POWER", "sleeping until a key is pressed");
+    PLOG("POWER", "sleeping until a key or a touch");
   }
   Serial.flush();
   esp_deep_sleep_start();
 }
 
 // Remote standby (button-less, claps not listening): powerDown() left only the Wi-Fi and the web server
-// on, so the remote can switch the TV on again: its power key, a channel or any other key restarts it,
+// on, so the remote can switch the TV on again: its power key, a channel or any other key (or a touch) restarts it,
 // the same boot as ever. The CPU slows down and the Wi-Fi naps between beacons. A flat battery still ends
 // in deepSleep(), which then wakes itself to see whether the cell is charging.
 void App::remoteStandby() {
   PLOG("STANDBY", "remote standby: the web remote switches it on");
+  battery_.enterStandby();
   setCpuFrequencyMhz(REMOTE_STANDBY_CPU_MHZ);
   WiFi.setSleep(true);
   RemoteState s;
@@ -504,17 +560,39 @@ void App::remoteStandby() {
       s.charging = battery_.charging();
       web_.publish(s);
     }
-    digitalWrite(PIN_LED_FRONT, standbyLed(now, true, battery_.level() != BatteryLevel::Ok) ? HIGH : LOW);
+    const bool beat = standbyLed(now, true, battery_.level() != BatteryLevel::Ok);
+    frontLed::set(battery_.charging() ? chargingBreath(now) : beat ? 255 : 0);
     RemoteCommand c;
-    while (web_.poll(c)) {
+    bool wake = touch_.fingerDown();
+    if (wake) PLOG("STANDBY", "a touch: switching on");
+    while (!wake && web_.poll(c)) {
       if (c.pairCode != 0 || c.paired) continue;  // pairing waits until it is on
       PLOG("STANDBY", "web remote: switching on");
-      digitalWrite(PIN_LED_FRONT, HIGH);
+      wake = true;
+    }
+    if (wake) {
+      frontLed::set(255);
       Serial.flush();
       ESP.restart();
     }
     vTaskDelay(pdMS_TO_TICKS(REMOTE_STANDBY_POLL_MS));
   }
+}
+
+// The WS2812 behind the board lights the inside of the case with the picture's colour, and goes
+// dark without a programme or with AJUSTES > LUZ TUBO off (it fades out). DIAGNOSTICS keeps it for
+// its green or red (and turns it off on leaving).
+void App::updateGlow() {
+  if (state_ == AppState::Diagnostics) {
+    glow_ = GlowFade{};
+    glowShown_ = 0;
+    return;
+  }
+  const uint8_t max = settings_.glow() ? GLOW_MAX_LEVEL * display_.brightness() / 100 : 0;
+  const uint32_t rgb = glow_.step(player_.playing() ? player_.glow() : 0, max);
+  if (rgb == glowShown_) return;
+  glowShown_ = rgb;
+  neopixelWrite(PIN_RGB_LED, rgb >> 16, rgb >> 8 & 0xFF, rgb & 0xFF);
 }
 
 // The pilot light goes out for a moment with every order, like a 90s TV taking the remote's.

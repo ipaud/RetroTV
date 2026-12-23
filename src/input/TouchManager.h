@@ -23,8 +23,11 @@ class TouchManager {
   bool touching() const { return down_; }
   TouchPoint point() const { return point_; }
 
+  // A finger on the glass now, from CTP_INT alone (no I2C): what wakes the standby loops.
+  bool fingerDown() const;
+
  private:
-  bool read(bool& down, int& rawX, int& rawY);
+  bool read(uint8_t& fingers, int (&raw)[4]);
 
   GestureDetector gestures_;
   TouchAxes axes_{};

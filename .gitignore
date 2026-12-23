@@ -18,3 +18,8 @@ standby/managed_components/
 standby/sdkconfig.standby
 # «Hey Retro» models: trained with non-commercial data, personal use only (docs/WAKEWORD.md)
 standby/models/heyretro*.tflite
+
+# SUPER8: only the chosen logo is kept; the bumper videos and the rejected logos are generated or spare
+tools/super8_bumpers/node_modules/
+assets/*
+!assets/super8_c.png

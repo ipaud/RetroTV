@@ -4,7 +4,7 @@
 // Pure C++ + ArduinoJson (no Arduino core): tested on the host. Fixed-size storage, so
 // loading never fragments the heap and zapping allocates nothing.
 //
-//   { "channels": [ { "id", "number", "name", "type", "source", "enabled" } ] }
+//   { "channels": [ { "id", "number", "name", "type", "source", "enabled", "bug" } ] }
 //
 // type "local": source is an .mjpeg file (audio = same name .aac) or a folder of episodes.
 // type "internal": source "testcard" or "teletext" (guide pages). Types remote, hls-proxy, tunarr, stream are recognised
@@ -25,6 +25,7 @@ constexpr const char* INTERNAL_TESTCARD = "testcard";
 constexpr const char* INTERNAL_TELETEXT = "teletext";
 constexpr const char* INTERNAL_REMOTE_QR = "mando";  // a QR code that opens the web remote
 constexpr const char* INTERNAL_MESSAGES = "messages";  // RETROTV Voice: the recorded messages, one after the other
+constexpr const char* INTERNAL_RANDOM = "random";  // ALEATORIO: any episode of any series on the card
 
 struct Channel {
   char id[CHANNEL_ID_LEN];
@@ -33,6 +34,7 @@ struct Channel {
   ChannelType type;
   char source[CHANNEL_SOURCE_LEN];
   bool enabled;
+  char bug[CHANNEL_ID_LEN];  // "bug": /retrotv/logos/<bug>.bug is blended over the picture (media/Bug.h); "" = none
 };
 
 struct LoadReport {
@@ -72,6 +74,9 @@ class ChannelManager {
   // Next / previous enabled channel by number, wrapping around.
   const Channel* next() { return step(1); }
   const Channel* prev() { return step(-1); }
+  // ALEATORIO: the index of a series picked with `random` (an enabled local folder channel; not 0, the
+  // tutorial), never `last` (the one just shown) while there is another. -1 when the card has none.
+  int pickRandomSeries(uint32_t random, int last) const;
 
  private:
   const Channel* step(int direction);

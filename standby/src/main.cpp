@@ -18,6 +18,7 @@
 #include "driver/gpio.h"
 #include "driver/i2c.h"
 #include "driver/i2s_std.h"
+#include "driver/ledc.h"
 #include "driver/rtc_io.h"
 #include "driver/usb_serial_jtag.h"
 #include "esp_adc/adc_cali.h"
@@ -103,6 +104,7 @@ struct Settings {
   bool keys = true;  // written by the firmware before the handover (PAUTV_HAS_KEYS)
   bool holaEsp = true;   // AJUSTES > VOZ > HOLA ESP
   bool heyRetro = true;  // AJUSTES > VOZ > HEY RETRO
+  bool charging = false;  // written by the firmware before the handover: the cable was already in
 };
 
 // The firmware's NVS settings, read only: this app never writes them and never erases NVS.
@@ -121,6 +123,7 @@ Settings readSettings() {
   if (nvs_get_u8(h, "ww_keys", &v) == ESP_OK) s.keys = v != 0;
   if (nvs_get_u8(h, "ww_hola", &v) == ESP_OK) s.holaEsp = v != 0;
   if (nvs_get_u8(h, "ww_retro", &v) == ESP_OK) s.heyRetro = v != 0;
+  if (nvs_get_u8(h, "charging", &v) == ESP_OK) s.charging = v != 0;
   nvs_close(h);
   return s;
 }
@@ -130,6 +133,29 @@ void setOutput(int pin, int level) {
   gpio_reset_pin(static_cast<gpio_num_t>(pin));
   gpio_set_direction(static_cast<gpio_num_t>(pin), GPIO_MODE_OUTPUT);
   gpio_set_level(static_cast<gpio_num_t>(pin), level);
+}
+
+// The front LED through the LEDC, so it can breathe while charging (the firmware's power/FrontLed.h).
+// setOutput() takes the pin back to a plain GPIO.
+void initLed() {
+  ledc_timer_config_t t = {};
+  t.speed_mode = LEDC_LOW_SPEED_MODE;
+  t.duty_resolution = LEDC_TIMER_8_BIT;
+  t.timer_num = LEDC_TIMER_1;
+  t.freq_hz = LED_PWM_HZ;
+  t.clk_cfg = LEDC_AUTO_CLK;
+  ledc_channel_config_t c = {};
+  c.gpio_num = PIN_LED_FRONT;
+  c.speed_mode = LEDC_LOW_SPEED_MODE;
+  c.channel = static_cast<ledc_channel_t>(LED_PWM_CHANNEL);
+  c.timer_sel = LEDC_TIMER_1;
+  if (ledc_timer_config(&t) != ESP_OK || ledc_channel_config(&c) != ESP_OK) SLOG("LED PWM failed: the LED stays dark");
+}
+
+void setLed(uint8_t level) {  // 0 = off, 255 = on
+  const auto channel = static_cast<ledc_channel_t>(LED_PWM_CHANNEL);
+  ledc_set_duty(LEDC_LOW_SPEED_MODE, channel, level);
+  ledc_update_duty(LEDC_LOW_SPEED_MODE, channel);
 }
 
 // Any reset from now on boots the TV: app0 is the boot partition again. Without this the board would
@@ -199,7 +225,7 @@ uint32_t readBatteryMv() {
 // The firmware's App::sleepUntilWoken: a key wakes; without keys a timer checks whether it charges.
 // app0 is already the boot partition, so the wake is the firmware's usual one.
 [[noreturn]] void deepSleep(bool keys) {
-  gpio_set_level(static_cast<gpio_num_t>(PIN_LED_FRONT), 0);  // a clap flash may be on: never latch it
+  setOutput(PIN_LED_FRONT, 0);  // a clap flash or a breath may be on: never latch it
   gpio_set_level(static_cast<gpio_num_t>(PIN_LCD_BL), 0);
   gpio_set_level(static_cast<gpio_num_t>(PIN_AMP_EN), 1);
   for (const int pin : {PIN_LCD_BL, PIN_AMP_EN, PIN_LED_FRONT}) gpio_hold_en(static_cast<gpio_num_t>(pin));
@@ -398,7 +424,7 @@ void wake(const char* cause, uint32_t startMs) {
     SLOG("wake: %s, but the TV cannot be booted (%s): staying here", cause, esp_err_to_name(err));
     return;
   }
-  gpio_set_level(static_cast<gpio_num_t>(PIN_LED_FRONT), 1);  // "I heard you" at once; the picture takes ~3.5 s
+  setLed(255);  // "I heard you" at once; the picture takes ~3.5 s
   SLOG("wake: %s, %" PRIu32 " s in standby: switching the TV on", cause, (nowMs() - startMs) / 1000);
   fflush(stdout);
   vTaskDelay(pdMS_TO_TICKS(50));  // let the USB serial send the line
@@ -414,6 +440,7 @@ extern "C" void app_main() {
   setOutput(PIN_LCD_BL, 0);
   setOutput(PIN_AMP_EN, 1);
   setOutput(PIN_LED_FRONT, 0);
+  initLed();
   usb_serial_jtag_driver_config_t usb = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
   usb.tx_buffer_size = USB_TX_BUFFER;  // room for the microphone stream (serial A)
   usb_serial_jtag_driver_install(&usb);  // input (W, C, T, A) and the microphone stream; logs go through the console
@@ -422,9 +449,10 @@ extern "C" void app_main() {
   SLOG("next boot: the TV (%s)", esp_err_to_name(bootTv));
 
   const Settings settings = readSettings();
-  SLOG("settings: claps %s (sensitivity %u), LED %s, keys %s, «Hola ESP» %s, %s %s", settings.clapOn ? "on" : "off",
-       settings.clapSensitivity, settings.listenLed ? "on" : "off", settings.keys ? "yes" : "no",
-       settings.holaEsp ? "on" : "off", MWW_WORD, settings.heyRetro ? "on" : "off");
+  SLOG("settings: claps %s (sensitivity %u), LED %s, keys %s, «Hola ESP» %s, %s %s, charging %s",
+       settings.clapOn ? "on" : "off", settings.clapSensitivity, settings.listenLed ? "on" : "off",
+       settings.keys ? "yes" : "no", settings.holaEsp ? "on" : "off", MWW_WORD, settings.heyRetro ? "on" : "off",
+       settings.charging ? "yes" : "no");
   initKeys();
   const bool batteryOk = initBattery();
   if (!batteryOk) SLOG("battery ADC failed: the flat-battery sleep is off");
@@ -447,6 +475,8 @@ extern "C" void app_main() {
   clap.setMinDb10(CLAP_STANDBY_MIN_DB10);  // only a clap near the TV switches it on
   VoiceStandby standby;
   BatteryMonitor battery;
+  battery.enterStandby();
+  if (settings.charging) battery.assumeCharging();
 
   static int16_t stereo[MAX_CHUNK * 2];
   static int16_t mono[MAX_CHUNK];
@@ -546,9 +576,10 @@ extern "C" void app_main() {
     }
     if (ledOffAtMs != 0 && static_cast<int32_t>(now - ledOffAtMs) >= 0) ledOffAtMs = 0;
     const bool batteryLow = batteryOk && battery.level() != BatteryLevel::Ok;  // power/LedPattern.h
-    // Sending the microphone blinks like the GRABADORA; otherwise flashes and the standby patterns.
-    gpio_set_level(static_cast<gpio_num_t>(PIN_LED_FRONT),
-                   stream.on ? recordingLed(now) : (ledOffAtMs != 0 || standbyLed(now, false, batteryLow)));
+    // Sending the microphone blinks like the GRABADORA; otherwise flashes, breathing while charging and the
+    // standby patterns.
+    const bool lit = stream.on ? recordingLed(now) : ledOffAtMs != 0 || standbyLed(now, false, batteryLow);
+    setLed(!stream.on && ledOffAtMs == 0 && battery.charging() ? chargingBreath(now) : lit ? 255 : 0);
     if (!stream.on && quiet) {  // stopped (A or the time limit): back to the log
       quiet = false;
       countOnly = false;

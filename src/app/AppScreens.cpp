@@ -148,6 +148,7 @@ void App::publishSettings() {
     s.addLine("WI-FI      %s", wifi_.stateName());
   }
   s.addLine("BRILLO     %u%%", settings_.brightness());
+  s.addLine("LUZ TUBO   %s", settings_.glow() ? "ON" : "OFF");
   s.addLine(muted_ ? "VOLUMEN    MUTE" : "VOLUMEN    %u", settings_.volume());
 #if PAUTV_MIC_ENABLED
   s.addLine("VOZ        %s", !settings_.micOn() ? "OFF" : (settings_.clapOn() ? "PALMADAS" : "MIC"));
@@ -191,6 +192,9 @@ void App::onSettingsInput(InputEvent e) {
           display_.setBrightness(settings_.brightness());
           break;
         }
+        case SettingsItem::Glow:
+          settings_.setGlow(!settings_.glow());  // VOL+, VOL- or a tap: on <-> off
+          break;
         case SettingsItem::Volume:
           if (step != 0) {
             changeVolume(step * VOLUME_STEP);

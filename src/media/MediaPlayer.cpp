@@ -69,6 +69,7 @@ bool MediaPlayer::start(Stream* video, Stream* audio, uint8_t fps) {
   audioIn_ = audio;
   fps_ = fps > 0 ? fps : VIDEO_FPS;
   finished_ = false;
+  glow_ = 0;
   splitter_.reset();  // the video task is idle, so its state can be touched here
   clock_.start(millis(), audio != nullptr, AUDIO_SAMPLE_RATE, AudioManager::latencyFrames());
 
@@ -201,6 +202,7 @@ void MediaPlayer::decodeFrame(size_t len, uint32_t index) {
   frameY_ = (SCREEN_H - frameH_) / 2;
   currentFrame_ = index;
   blockWaitUs_ = 0;
+  glowSum_ = GlowSum{};
 
   const uint32_t t0 = micros();
   const bool ok = jpeg_.decode(frameX_, frameY_, 0) == 1;
@@ -251,6 +253,13 @@ int MediaPlayer::onJpegBlock(JPEGDRAW* draw) {
   block->frame = self->currentFrame_;
   block->lastOfFrame = draw->y + h >= self->frameY_ + self->frameH_ &&
                        draw->x + draw->iWidth >= self->frameX_ + self->frameW_;
+  self->glowSum_.addBlock(block->pixels, w, h);
+  if (block->lastOfFrame) self->glow_ = self->glowSum_.rgb();
+  if (self->bug_ != nullptr) {  // top-right corner of the picture itself, not of the screen: it may sit between bars
+    blendBug(block->pixels, draw->x, draw->y, w, h, *self->bug_,
+             self->frameX_ + self->frameW_ - self->bug_->w - BUG_MARGIN_PX, self->frameY_ + BUG_MARGIN_PX,
+             BUG_OPACITY);
+  }
   self->display_->submitBlock(block);
   return 1;
 }

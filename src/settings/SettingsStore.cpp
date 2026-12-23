@@ -11,6 +11,7 @@ constexpr const char* NVS_NAMESPACE = "pautv";
 constexpr const char* KEY_VOLUME = "volume";
 constexpr const char* KEY_LAST_CHANNEL = "last_ch";
 constexpr const char* KEY_BRIGHTNESS = "bright";
+constexpr const char* KEY_GLOW = "glow";
 #if PAUTV_MIC_ENABLED
 constexpr const char* KEY_MIC_ON = "mic_on";
 constexpr const char* KEY_CLAP_ON = "clap_on";
@@ -33,6 +34,7 @@ void SettingsStore::begin() {
   current_.brightness = constrain(
       open_ ? prefs_.getUChar(KEY_BRIGHTNESS, BRIGHTNESS_DEFAULT_PCT) : BRIGHTNESS_DEFAULT_PCT,
       BRIGHTNESS_MIN_PCT, 100);
+  current_.glow = open_ ? prefs_.getBool(KEY_GLOW, true) : true;
 #if PAUTV_MIC_ENABLED
   current_.micOn = open_ ? prefs_.getBool(KEY_MIC_ON, true) : true;
   current_.clapOn = open_ ? prefs_.getBool(KEY_CLAP_ON, PAUTV_CLAP_ENABLED != 0) : PAUTV_CLAP_ENABLED != 0;
@@ -46,8 +48,8 @@ void SettingsStore::begin() {
        current_.clapSensitivity, current_.voiceStandby ? "voice" : "deep sleep", current_.listenLed);
 #endif
   saved_ = current_;
-  PLOG("SETTINGS", "loaded volume=%u last_ch=%u bright=%u", current_.volume, current_.lastChannel,
-       current_.brightness);
+  PLOG("SETTINGS", "loaded volume=%u last_ch=%u bright=%u glow=%u", current_.volume, current_.lastChannel,
+       current_.brightness, current_.glow);
 }
 
 #if PAUTV_MIC_ENABLED
@@ -128,6 +130,12 @@ void SettingsStore::setBrightness(uint8_t percent) {
   touch();
 }
 
+void SettingsStore::setGlow(bool on) {
+  if (on == current_.glow) return;
+  current_.glow = on;
+  touch();
+}
+
 void SettingsStore::loop(uint32_t nowMs) {
   if (dirty_ && nowMs - changedMs_ >= SETTINGS_SAVE_DELAY_MS) flush();
 }
@@ -138,6 +146,7 @@ void SettingsStore::flush() {
   const bool volume = current_.volume != saved_.volume;
   const bool channel = current_.lastChannel != saved_.lastChannel;
   const bool brightness = current_.brightness != saved_.brightness;
+  const bool glow = current_.glow != saved_.glow;
 #if PAUTV_MIC_ENABLED
   const bool voice = current_.micOn != saved_.micOn || current_.clapOn != saved_.clapOn ||
                      current_.clapSensitivity != saved_.clapSensitivity ||
@@ -160,12 +169,13 @@ void SettingsStore::flush() {
     saved_.heyRetro = current_.heyRetro;
   }
 #endif
-  if (!volume && !channel && !brightness) return;  // changed and changed back
+  if (!volume && !channel && !brightness && !glow) return;  // changed and changed back
 
   // Only keys whose value really changed are written.
   if (volume) prefs_.putUChar(KEY_VOLUME, current_.volume);
   if (channel) prefs_.putUShort(KEY_LAST_CHANNEL, current_.lastChannel);
   if (brightness) prefs_.putUChar(KEY_BRIGHTNESS, current_.brightness);
+  if (glow) prefs_.putBool(KEY_GLOW, current_.glow);
   saved_ = current_;
   PLOG("SETTINGS", "saved volume=%u last_ch=%u bright=%u", current_.volume, current_.lastChannel,
        current_.brightness);

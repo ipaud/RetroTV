@@ -15,6 +15,7 @@ constexpr const char* LOGOS = "/retrotv/logos";  // <channel id>.png, shown by t
 constexpr const char* WIFI_JSON = "/retrotv/config/wifi.json";
 constexpr const char* DEMO_VIDEO = "/retrotv/media/demo/demo.mjpeg";  // tools/make_demo_clip.sh
 constexpr const char* CHANNEL01_DIR = "/retrotv/media/channel01";
+constexpr const char* TUTORIAL_DIR = "/retrotv/media/channel00";  // COMO FUNCIONA: ALEATORIO skips it
 // Played at power-on when present (+ intro.aac for sound), instead of the start-up screens.
 constexpr const char* INTRO_VIDEO = "/retrotv/system/intro.mjpeg";
 
@@ -105,17 +106,23 @@ inline bool indexPathFor(const char* videoPath, char* out, size_t outLen) {
 // Same content as data/example-config/channels.json.
 constexpr const char* DEFAULT_CHANNELS_JSON = R"json({
   "channels": [
-    { "id": "demo", "number": 1, "name": "RETROTV DEMO", "type": "local",
-      "source": "/retrotv/media/demo/demo.mjpeg", "enabled": true },
-    { "id": "channel01", "number": 2, "name": "CANAL 1", "type": "local",
-      "source": "/retrotv/media/channel01", "enabled": true },
-    { "id": "channel02", "number": 3, "name": "CANAL 2", "type": "local",
-      "source": "/retrotv/media/channel02", "enabled": true },
-    { "id": "teletext", "number": 8, "name": "TELETEXT", "type": "internal",
+    { "id": "teletext", "number": 0, "name": "TELETEXT", "type": "internal",
       "source": "teletext", "enabled": true },
-    { "id": "testcard", "number": 9, "name": "CARTA DE AJUSTE", "type": "internal",
+    { "id": "canal00", "number": 1, "name": "COMO FUNCIONA", "type": "local",
+      "source": "/retrotv/media/channel00", "enabled": false },
+    { "id": "super8", "number": 2, "name": "SUPER8", "type": "local",
+      "source": "/retrotv/media/super8", "enabled": false, "bug": "super8" },
+    { "id": "demo", "number": 3, "name": "RETROTV DEMO", "type": "local",
+      "source": "/retrotv/media/demo/demo.mjpeg", "enabled": true },
+    { "id": "channel01", "number": 5, "name": "CANAL 1", "type": "local",
+      "source": "/retrotv/media/channel01", "enabled": true },
+    { "id": "channel02", "number": 6, "name": "CANAL 2", "type": "local",
+      "source": "/retrotv/media/channel02", "enabled": true },
+    { "id": "aleatorio", "number": 7, "name": "ALEATORIO", "type": "internal",
+      "source": "random", "enabled": true },
+    { "id": "testcard", "number": 8, "name": "CARTA DE AJUSTE", "type": "internal",
       "source": "testcard", "enabled": true },
-    { "id": "remote", "number": 10, "name": "RETROTV REMOTE", "type": "remote",
+    { "id": "remote", "number": 9, "name": "RETROTV REMOTE", "type": "remote",
       "source": "http://retrotv-server.local:8080/channel/1", "enabled": false }
   ]
 }

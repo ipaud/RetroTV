@@ -23,6 +23,7 @@ Los entornos son los de [`platformio.ini`](../platformio.ini). Qué variante cor
 | `pautv` (por defecto) | Placa suelta o carcasa con teclas, sin micrófono | `pio run -e pautv` | `pio run -e pautv -t upload` |
 | `voice` | Con teclas, más micrófono: palmadas, STANDBY VOZ, grabadora | `pio run -e voice` | `pio run -e voice -t upload` |
 | `voice_nokeys` | Carcasa sin botones (tele90 v10 sin teclas) | `pio run -e voice_nokeys` | `pio run -e voice_nokeys -t upload` |
+| `voice_1btn` | Como `voice_nokeys`, con un botón de encendido en IO16 | `pio run -e voice_1btn` | `pio run -e voice_1btn -t upload` |
 | `voice_ww` | Como `voice`, y STANDBY VOZ pasa a la app de standby (wake word, experimental) | `pio run -e voice_ww` | `pio run -e voice_ww -t upload` |
 | `voice_nokeys_ww` | Como `voice_nokeys`, con la app de standby | `pio run -e voice_nokeys_ww` | `pio run -e voice_nokeys_ww -t upload` |
 | `standby/` (otro proyecto) | La app de standby en `app1`, con «Hola ESP» y, si hay modelo, «Hey Retro» | `pio run -d standby` o `tools/standby_flash.sh --build` | `tools/standby_flash.sh [puerto]` |
@@ -157,7 +158,7 @@ lectura; si es la primera contribución de esa persona, GitHub pide que alguien 
 |---|---|---|
 | `host-tests` | Tests C++ de la lógica pura con clang, ASan y UBSan, y los autotests de `make_index.py` y `make_dist.py` | `CXX=clang++ tools/run_host_tests.sh` |
 | `server-tests` | Tests del servidor (Python 3.12), con FFmpeg real para los de HLS y transcodificación | `python -m pytest` en `server/` |
-| `firmware` | Que compilan los cinco entornos de `platformio.ini`; en `voice_nokeys_ww`, además, que `standby/partitions.csv` sigue siendo la tabla del firmware | `pio run -e <entorno>` |
+| `firmware` | Que compilan los seis entornos de `platformio.ini`; en `voice_nokeys_ww`, además, que `standby/partitions.csv` sigue siendo la tabla del firmware | `pio run -e <entorno>` |
 | `standby` | Que compila la app de standby sin el modelo de «Hey Retro» (el caso de cualquier clon del repositorio) | `pio run -d standby` |
 
 Solo se guardan en caché las descargas de pip y de PlatformIO. Los toolchains (unos 2 GB el de Arduino y 4 GB el de
@@ -182,7 +183,7 @@ ZIP por nombres y rutas (vídeo, audio, índices, carcasas, temporales) y compru
 ## Estructura del código
 
 ```
-platformio.ini          entornos pautv (el normal), voice (+ micrófono), voice_nokeys (sin botones) y sus versiones _ww (wake word): espressif32@6.9.0, gnu++17, -Wall -Wextra en src/
+platformio.ini          entornos pautv (el normal), voice (+ micrófono), voice_nokeys (sin botones), voice_1btn (un botón de encendido) y sus versiones _ww (wake word): espressif32@6.9.0, gnu++17, -Wall -Wextra en src/
 include/config.h        ajustes de la app: tiempos, rotación, SPI, audio, vídeo, tareas y prioridades, PAUTV_DEBUG_STATS
 include/board_config.h  pines verificados (fuentes en docs/HARDWARE.md) y ejes del táctil
 include/app_types.h     estados, eventos de entrada, macro de log con prefijo
