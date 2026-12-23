@@ -143,6 +143,7 @@ Todas usan la misma placa. Cambian la carcasa, cómo se maneja y el entorno de P
 | **Placa suelta**, para probar | BOOT, mando web, puerto serie | `pautv` | `pio run -e pautv -t upload` |
 | **tele90 v9**, con cuatro teclas y LED de 3 mm | Teclas, mando web | `pautv`; o `voice` para usar el micrófono | `pio run -e voice -t upload` |
 | **tele90 v10 sin botones**, solo con el LED de 5 mm | Mando web y palmadas | `voice_nokeys` (obligatorio sin teclas: al apagarla nunca queda en un reposo del que solo despierta una tecla) | `pio run -e voice_nokeys -t upload` |
+| **tele90 v10 con un botón** de encendido (a GND en IO16) y el LED de 5 mm | El botón (clic: encender o apagar; mantener 1 s: silencio), mando web y palmadas | `voice_1btn` | `pio run -e voice_1btn -t upload` |
 | **Voz:** palmadas, STANDBY VOZ, grabadora de mensajes | Tres palmadas, AJUSTES → VOZ | `voice` con teclas, `voice_nokeys` sin ellas | Como arriba ([RETROTV Voice](docs/VOICE.md)) |
 | **«Hola ESP» y «Hey Retro»** (experimental): encender hablando desde STANDBY VOZ | La voz, con la tele apagada | `voice_ww` con teclas, `voice_nokeys_ww` sin ellas, **más** la app de standby de `standby/` | `pio run -e voice_nokeys_ww -t upload` y después `tools/standby_flash.sh` |
 
